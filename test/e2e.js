@@ -451,6 +451,95 @@ const puppeteer = require('puppeteer-core');
     return `${r.before - 1} → ${r.after} rows`;
   });
 
+  // 28. date range limits inspections/defects but open defects stay current-state
+  await check('date range filter', async () => {
+    const r = await page.evaluate(() => {
+      navigate('inspections');
+      const all = getInspections().length;
+      const sel = document.getElementById('range');
+      sel.value = '30'; sel.dispatchEvent(new Event('change'));
+      const s = computeStats();
+      const want = getInspections().filter(x => x.date >= daysAgoStr(29)).length;
+      const tileTxt = document.querySelector('#insp-stats .tile').textContent;
+      const openAll = getDefects().filter(d => d.status !== 'Resolved').length;
+      const stored = JSON.parse(localStorage.getItem('pb_view_v1')).range;
+      sel.value = 'all'; sel.dispatchEvent(new Event('change'));
+      return { all, n: s.inspCount, want, tileTxt, open: s.openDefects.length, openAll, stored,
+               shown: getComputedStyle(document.getElementById('range-wrap')).display };
+    });
+    if (r.n !== r.want || r.n >= r.all) throw new Error(`range count ${r.n}, want ${r.want} of ${r.all}`);
+    if (!r.tileTxt.includes('last 30 days')) throw new Error('tile not labelled: ' + r.tileTxt);
+    if (r.open !== r.openAll) throw new Error('open defects should ignore the range');
+    if (r.stored !== '30') throw new Error('range not remembered');
+    if (r.shown === 'none') throw new Error('range picker hidden on inspections');
+    return `${r.n} of ${r.all} inspections in last 30 days`;
+  });
+
+  // 29. defects text search
+  await check('defects search box', async () => {
+    const r = await page.evaluate(() => {
+      drillToDefects({}); // clear filters left by earlier drill checks
+      const q = document.getElementById('def-f-search');
+      q.value = 'photo defect'; q.dispatchEvent(new Event('input'));
+      const rows = [...document.querySelectorAll('#def-tbody tr')].map(tr => tr.textContent);
+      q.value = ''; q.dispatchEvent(new Event('input'));
+      return rows;
+    });
+    if (r.length !== 1 || !r[0].includes('photo defect')) throw new Error('search rows: ' + r.length);
+  });
+
+  // 30. backup reminder shows until a backup is downloaded
+  await check('backup reminder', async () => {
+    const r = await page.evaluate(async () => {
+      localStorage.removeItem('pb_lastbackup_v1');
+      navigate('overview');
+      const before = document.getElementById('ov-backup').style.display;
+      const msg = document.getElementById('ov-backup-msg').textContent;
+      await exportJSON();
+      const after = document.getElementById('ov-backup').style.display;
+      localStorage.setItem('pb_lastbackup_v1', String(Date.now() - 20 * 86400000));
+      renderers.overview();
+      const stale = document.getElementById('ov-backup-msg').textContent;
+      return { before, msg, after, stale };
+    });
+    if (r.before !== 'flex') throw new Error('reminder hidden with no backup');
+    if (r.after !== 'none') throw new Error('reminder still shown after backup');
+    if (!r.stale.includes('20 days')) throw new Error('stale message: ' + r.stale);
+    return r.stale;
+  });
+
+  // 31. hosted copy: installable manifest + works offline via the service worker
+  await check('installable + offline when hosted', async () => {
+    const http = require('http'), fs = require('fs');
+    const root = path.resolve(__dirname, '..');
+    const types = { '.html': 'text/html', '.js': 'text/javascript', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+    const srv = http.createServer((req, res) => {
+      let f = decodeURIComponent(req.url.split('?')[0]); if (f.endsWith('/')) f += 'index.html';
+      const fp = path.join(root, f);
+      if (!fp.startsWith(root) || !fs.existsSync(fp)) { res.writeHead(404); return res.end(); }
+      res.writeHead(200, { 'Content-Type': types[path.extname(fp)] || 'application/octet-stream' });
+      fs.createReadStream(fp).pipe(res);
+    }).listen(0);
+    const port = srv.address().port;
+    const p2 = await browser.newPage();
+    try {
+      await p2.goto(`http://localhost:${port}/`, { waitUntil: 'networkidle0' });
+      await p2.evaluate(() => navigator.serviceWorker.ready);
+      const manifest = await p2.$eval('link[rel="manifest"]', el => el.href).catch(() => null);
+      if (!manifest) throw new Error('no manifest link when hosted');
+      await p2.reload({ waitUntil: 'networkidle0' }); // let the SW populate its cache
+      await p2.setOfflineMode(true);
+      await p2.reload({ waitUntil: 'domcontentloaded' });
+      await sleep(400);
+      const ok = await p2.evaluate(() => typeof Chart !== 'undefined' && !!document.getElementById('page-overview'));
+      if (!ok) throw new Error('app did not load offline');
+      return 'loads offline';
+    } finally {
+      await p2.setOfflineMode(false).catch(() => {});
+      await p2.close(); srv.close();
+    }
+  });
+
   // screenshots for the README
   const shotDir = process.env.SHOT_DIR;
   if (shotDir) {
