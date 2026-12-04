@@ -65,6 +65,7 @@ main{flex:1;min-width:0;display:flex;flex-direction:column}
 .tile.clickable{cursor:pointer;transition:border-color .15s,transform .05s}
 .tile.clickable:hover{border-color:var(--s1)}
 .tile.clickable:active{transform:translateY(1px)}
+.tile.clickable:focus-visible,.act-row.clickable:focus-visible,.nav-item:focus-visible{outline:2px solid var(--s1);outline-offset:2px}
 .tile.clickable::after{content:"›";position:absolute;top:10px;right:12px;color:var(--muted);font-size:15px}
 .tile{position:relative}
 .hero{font-size:52px;font-weight:600;line-height:1.1}
@@ -429,11 +430,12 @@ select.mini{width:auto;padding:3px 6px;font-size:12px;border-radius:6px}
           <h3>Process sigma level</h3>
           <div class="hero" id="an-sigma">—</div>
           <div class="sub" style="color:var(--text-2);margin-top:6px" id="an-dpmo">Log inspections to compute DPMO</div>
+          <div class="sub" style="color:var(--warn);margin-top:6px;font-size:12.5px" id="an-sample"></div>
           <div class="sub" style="color:var(--muted);margin-top:10px;font-size:12px">Computed from your inspection pass rate (score ≥ pass threshold), with the standard 1.5σ long-term shift.</div>
         </div>
         <div class="grid-4" style="grid-template-columns:1fr 1fr;align-content:start">
-          <div class="tile clickable" data-drill="inspections"><div class="lbl">First-pass yield</div><div class="val" id="an-pass">—</div><div class="sub">inspections at or above pass threshold</div></div>
-          <div class="tile clickable" data-drill='defects:{"status":"Resolved"}'><div class="lbl">Avg days to resolve</div><div class="val" id="an-mttr">—</div><div class="sub">resolved defects, found → fixed</div></div>
+          <div class="tile clickable" data-drill="inspections" tabindex="0" role="button"><div class="lbl">First-pass yield</div><div class="val" id="an-pass">—</div><div class="sub">inspections at or above pass threshold</div></div>
+          <div class="tile clickable" data-drill='defects:{"status":"Resolved"}' tabindex="0" role="button"><div class="lbl">Avg days to resolve</div><div class="val" id="an-mttr">—</div><div class="sub">resolved defects, found → fixed</div></div>
         </div>
       </div>
 
@@ -811,6 +813,8 @@ function normInv(p){
   q = p - 0.5; r = q*q;
   return (((((a[0]*r+a[1])*r+a[2])*r+a[3])*r+a[4])*r+a[5])*q / (((((b[0]*r+b[1])*r+b[2])*r+b[3])*r+b[4])*r+1);
 }
+/* below this many inspections the sigma level is shown with a caution */
+const SIGMA_MIN_N = 30;
 function sigmaFromPass(passRate){
   if(passRate >= 1) return 6;
   if(passRate <= 0) return 0;
@@ -922,7 +926,7 @@ function computeStats(){
 
   // monthly avg score (chronological)
   const mm = {};
-  insp.forEach(i => { const k = monthKey(i.date); if(!k) return; (mm[k] = mm[k] || {sum:0,n:0}); mm[k].sum += Number(i.score); mm[k].n++; });
+  insp.forEach(i => { const k = monthKey(i.date); if(!k) return; (mm[k] = mm[k] || {sum:0,n:0,pass:0}); mm[k].sum += Number(i.score); mm[k].n++; if(scoreStatus(i.score) === 'Pass') mm[k].pass++; });
   s.monthKeys = monthSeq(Object.keys(mm).sort());
   s.monthlyAvg = s.monthKeys.map(k => mm[k] ? +(mm[k].sum / mm[k].n).toFixed(1) : null);
 
@@ -933,6 +937,8 @@ function computeStats(){
   const prevK = nmo === 1 ? (ny - 1) + '-12' : ny + '-' + pad2(nmo - 1);
   s.avgThisMonth = mm[nowK] ? mm[nowK].sum / mm[nowK].n : null;
   s.avgPrevMonth = mm[prevK] ? mm[prevK].sum / mm[prevK].n : null;
+  s.passThisMonth = mm[nowK] ? mm[nowK].pass / mm[nowK].n : null;
+  s.passPrevMonth = mm[prevK] ? mm[prevK].pass / mm[prevK].n : null;
 
   // defects
   s.openDefects = defects.filter(d => d.status !== 'Resolved');
@@ -1012,6 +1018,24 @@ function refreshDatalists(){
   fill('dl-areas', CFG.areas);
   fill('dl-people', CFG.people);
 }
+/* tables render the newest ROW_CAP rows; a footer says so and offers the rest */
+const ROW_CAP = 200;
+const showAll = { insp: false, def: false };
+function capRows(kind, rows, cols){
+  const limit = showAll[kind] ? rows.length : ROW_CAP;
+  const more = rows.length > limit
+    ? `<tr><td colspan="${cols}" style="text-align:center;color:var(--muted);padding:14px">Showing the newest ${limit} of ${rows.length} — <button class="btn-ghost btn-sm" data-act="showall" type="button">Show all ${rows.length}</button></td></tr>`
+    : '';
+  return { shown: rows.slice(0, limit), more };
+}
+/* Settings list ∪ values actually used in records (case-insensitive), so removing a
+   chip in Settings never strands old records outside every filter */
+function filterValues(listKey, records, field){
+  const out = CFG[listKey].slice();
+  const seen = new Set(out.map(v => v.toLowerCase()));
+  records.forEach(r => { const v = r[field]; if(v && !seen.has(v.toLowerCase())){ seen.add(v.toLowerCase()); out.push(v); } });
+  return out;
+}
 function fillFilterSelect(sel, values, allLabel){
   const cur = sel.value;
   sel.innerHTML = `<option value="">${esc(allLabel)}</option>` + values.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('');
@@ -1032,6 +1056,7 @@ const renderers = {};
 let currentPage = 'overview';
 function navigate(pid){
   if(!PAGES[pid]) return;
+  if(pid !== currentPage){ showAll.insp = false; showAll.def = false; }
   currentPage = pid;
   $$('.page').forEach(p => p.classList.remove('active'));
   $('page-' + pid).classList.add('active');
@@ -1048,7 +1073,7 @@ function navigate(pid){
    cleared so the drill shows exactly what was clicked. */
 function drillToDefects(f){
   f = f || {};
-  navigate('defects');
+  navigate('defects'); // renders → options include every value in the records
   $('def-f-unit').value = f.unit || '';
   $('def-f-status').value = f.status || '';
   $('def-f-priority').value = f.priority || '';
@@ -1083,7 +1108,7 @@ function chartClick(handler){
    ================================================================ */
 function tile(lbl, val, sub, subClass, drill){
   const cls = 'tile' + (drill ? ' clickable' : '');
-  const attr = drill ? ` data-drill="${esc(drill)}"` : '';
+  const attr = drill ? ` data-drill="${esc(drill)}" tabindex="0" role="button"` : '';
   return `<div class="${cls}"${attr}><div class="lbl">${esc(lbl)}</div><div class="val">${val}</div>${sub ? `<div class="sub ${subClass || ''}">${sub}</div>` : ''}</div>`;
 }
 /* Resolve a tile's data-drill token ("page" or "page:{json}") to an action.
@@ -1111,13 +1136,15 @@ renderers.overview = function(){
   if(s.passRate !== null){
     let delta = '';
     let cls = '';
-    if(s.avgThisMonth !== null && s.avgPrevMonth !== null){
-      const d = s.avgThisMonth - s.avgPrevMonth;
-      delta = `${d >= 0 ? '▲' : '▼'} ${Math.abs(d).toFixed(1)} pts avg vs last month`;
+    if(s.passThisMonth !== null && s.passPrevMonth !== null){
+      const d = (s.passThisMonth - s.passPrevMonth) * 100;
+      delta = `${d >= 0 ? '▲' : '▼'} ${Math.abs(d).toFixed(1)} pts vs last month`;
       cls = d >= 0 ? 'up-good' : 'down-bad';
     }
     tiles += tile('Pass rate', (s.passRate * 100).toFixed(1) + '%', delta || `${s.passCount} of ${s.inspCount} inspections`, cls, 'inspections');
-    tiles += tile('Sigma level', s.sigma.toFixed(2) + 'σ', 'DPMO ' + s.dpmo.toLocaleString(), '', 'analytics');
+    tiles += tile('Sigma level', s.sigma.toFixed(2) + 'σ',
+      s.inspCount < SIGMA_MIN_N ? `⚠ only ${s.inspCount} inspection${s.inspCount > 1 ? 's' : ''} — rough estimate` : 'DPMO ' + s.dpmo.toLocaleString(),
+      s.inspCount < SIGMA_MIN_N ? 'down-bad' : '', 'analytics');
   } else {
     tiles += tile('Pass rate', '—', 'no inspections yet', '', 'inspections');
   }
@@ -1193,7 +1220,7 @@ renderers.overview = function(){
   s.defects.forEach(d => acts.push({ d: d.date, kind: 'def', id: d.id, html: `<span class="when">${fmtDate(d.date)}</span> ⚠ ${esc(d.priority)} defect at <strong>${esc(d.unit || '—')}</strong> · ${esc(d.category || 'Uncategorized')} — ${esc(d.status)}` }));
   acts.sort((a,b) => (b.d || '').localeCompare(a.d || ''));
   $('ov-activity').innerHTML = acts.length
-    ? acts.slice(0, 8).map(a => `<div class="act-row clickable" data-kind="${a.kind}" data-id="${esc(a.id)}" title="Open this record">${a.html}</div>`).join('')
+    ? acts.slice(0, 8).map(a => `<div class="act-row clickable" data-kind="${a.kind}" data-id="${esc(a.id)}" title="Open this record" tabindex="0" role="button">${a.html}</div>`).join('')
     : '<div style="color:var(--muted)">Nothing logged yet.</div>';
 };
 
@@ -1281,7 +1308,7 @@ function saveInspection(){
 /* table + tiles react to filters; the by-unit chart only depends on the underlying
    data, so it renders separately and isn't rebuilt on every search keystroke */
 function renderInspList(){
-  fillFilterSelect($('insp-f-unit'), CFG.units, 'All ' + CFG.unitPlural);
+  fillFilterSelect($('insp-f-unit'), filterValues('units', getInspections(), 'unit'), 'All ' + CFG.unitPlural);
 
   const fUnit = $('insp-f-unit').value;
   const q = $('insp-f-search').value.trim().toLowerCase();
@@ -1298,7 +1325,8 @@ function renderInspList(){
     tile('Pass rate', pass === null ? '—' : (pass * 100).toFixed(1) + '%', '') +
     tile('This month', rows.filter(r => monthKey(r.date) === monthKey(todayStr())).length, 'inspections logged');
 
-  $('insp-tbody').innerHTML = rows.slice(0, 200).map(r => {
+  const cap = capRows('insp', rows, 8);
+  $('insp-tbody').innerHTML = (cap.shown.map(r => {
     const st = scoreStatus(r.score);
     return `<tr>
       <td class="num" style="white-space:nowrap">${fmtDate(r.date)}</td>
@@ -1311,7 +1339,7 @@ function renderInspList(){
         <button class="icon-btn" data-act="edit" data-id="${esc(r.id)}" title="Edit">✎</button>
         <button class="icon-btn" data-act="del" data-id="${esc(r.id)}" title="Delete">✕</button>
       </div></td></tr>`;
-  }).join('') || `<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:26px">No inspections${fUnit || q ? ' match the filters' : ' yet — click “＋ Log inspection” to add the first'}</td></tr>`;
+  }).join('') + cap.more) || `<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:26px">No inspections${fUnit || q ? ' match the filters' : ' yet — click “＋ Log inspection” to add the first'}</td></tr>`;
 }
 function renderInspChart(){
   // avg score by unit (unfiltered — comparison is the point)
@@ -1395,8 +1423,9 @@ function setDefectStatus(id, status){
   renderers.defects();
 }
 renderers.defects = function(){
-  fillFilterSelect($('def-f-unit'), CFG.units, 'All ' + CFG.unitPlural);
-  fillFilterSelect($('def-f-category'), CFG.categories, 'All categories');
+  const allDefs = getDefects();
+  fillFilterSelect($('def-f-unit'), filterValues('units', allDefs, 'unit'), 'All ' + CFG.unitPlural);
+  fillFilterSelect($('def-f-category'), filterValues('categories', allDefs, 'category'), 'All categories');
 
   const fU = $('def-f-unit').value, fS = $('def-f-status').value, fP = $('def-f-priority').value, fC = $('def-f-category').value;
   let rows = getDefects().slice().sort((a,b) => (b.date || '').localeCompare(a.date || '') || (b.created || 0) - (a.created || 0));
@@ -1443,7 +1472,8 @@ renderers.defects = function(){
     });
   }
 
-  $('def-tbody').innerHTML = rows.slice(0, 200).map(r => `<tr>
+  const cap = capRows('def', rows, 8);
+  $('def-tbody').innerHTML = (cap.shown.map(r => `<tr>
     <td class="num" style="white-space:nowrap">${fmtDate(r.date)}</td>
     <td>${esc(r.unit)}</td><td>${esc(r.category)}</td>
     <td><span class="badge b-${esc(r.priority)}">${esc(r.priority)}</span></td>
@@ -1456,7 +1486,7 @@ renderers.defects = function(){
       ${photoBadge(r)}
       <button class="icon-btn" data-act="edit" data-id="${esc(r.id)}" title="Edit">✎</button>
       <button class="icon-btn" data-act="del" data-id="${esc(r.id)}" title="Delete">✕</button>
-    </div></td></tr>`).join('')
+    </div></td></tr>`).join('') + cap.more)
     || `<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:26px">No defects match — that's either great news or missing filters 🎉</td></tr>`;
 };
 
@@ -1518,7 +1548,11 @@ function setTaskStatus(id, status){
   const t = list.find(x => x.id === id);
   if(!t) return;
   if(status === 'Done' && t.freq !== 'One-time'){
-    const next = bumpDue(t.due, t.freq);
+    // roll forward on the task's own cadence until the next due date is in the
+    // future — an overdue task marked done must not land on another past date
+    const today = todayStr();
+    let next = bumpDue(t.due, t.freq), guard = 0;
+    while(next && next <= today && guard++ < 2000) next = bumpDue(next, t.freq);
     if(next){ t.due = next; t.status = 'Scheduled'; toast(`✓ Done — next due ${fmtDate(next)}`); }
   } else {
     t.status = status;
@@ -1563,6 +1597,8 @@ renderers.analytics = function(){
 
   $('an-sigma').textContent = s.sigma === null ? '—' : s.sigma.toFixed(2) + 'σ';
   $('an-dpmo').textContent = s.dpmo === null ? 'Log inspections to compute DPMO' : 'DPMO ' + s.dpmo.toLocaleString() + ' — defects per million opportunities';
+  $('an-sample').textContent = (s.inspCount && s.inspCount < SIGMA_MIN_N)
+    ? `⚠ Based on only ${s.inspCount} inspection${s.inspCount > 1 ? 's' : ''}. Treat this as a rough estimate until you have at least ${SIGMA_MIN_N}.` : '';
   $('an-pass').textContent = s.passRate === null ? '—' : (s.passRate * 100).toFixed(1) + '%';
   $('an-mttr').textContent = s.mttr === null ? '—' : s.mttr.toFixed(1) + 'd';
 
@@ -1851,6 +1887,13 @@ function init(){
     const t = e.target.closest('.tile.clickable[data-drill]');
     if(t) runDrill(t.dataset.drill);
   });
+  // keyboard: Enter/Space on a focusable clickable acts like a click; Escape closes the lightbox
+  document.addEventListener('keydown', e => {
+    if(e.key === 'Escape' && $('lightbox').classList.contains('open')){ $('lightbox').classList.remove('open'); return; }
+    if(e.key !== 'Enter' && e.key !== ' ') return;
+    const el = e.target.closest && e.target.closest('.tile.clickable[data-drill], .act-row.clickable[data-id]');
+    if(el && el === e.target){ e.preventDefault(); el.click(); }
+  });
   // recent-activity rows open their own record
   $('ov-activity').addEventListener('click', e => {
     const row = e.target.closest('.act-row[data-id]');
@@ -1869,6 +1912,7 @@ function init(){
   $('insp-f-search').addEventListener('input', renderInspList);
   $('insp-tbody').addEventListener('click', e => {
     const b = e.target.closest('[data-act]'); if(!b) return;
+    if(b.dataset.act === 'showall'){ showAll.insp = true; renderInspList(); return; }
     const id = b.dataset.id;
     if(b.dataset.act === 'del'){
       if(confirm('Delete this inspection?')){
@@ -1893,6 +1937,7 @@ function init(){
   ['def-f-unit','def-f-status','def-f-priority','def-f-category'].forEach(id => $(id).addEventListener('change', () => renderers.defects()));
   $('def-tbody').addEventListener('click', e => {
     const b = e.target.closest('[data-act]'); if(!b || b.dataset.act === 'status') return;
+    if(b.dataset.act === 'showall'){ showAll.def = true; renderers.defects(); return; }
     const id = b.dataset.id;
     if(b.dataset.act === 'del'){
       if(confirm('Delete this defect?')){
@@ -2046,6 +2091,8 @@ function init(){
   $('wiz-empty').addEventListener('click', () => wizFinish(false));
 
   // ---- boot
+  // ask the browser not to evict our data under storage pressure (silently ignored if unsupported)
+  try{ if(navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); }catch(e){}
   applyLabels();
   refreshDatalists();
   inspScoreRead();

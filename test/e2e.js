@@ -402,6 +402,55 @@ const puppeteer = require('puppeteer-core');
     await page.click(`#btn-${kind === 'insp' ? 'insp' : 'def'}-cancel`);
   });
 
+  // 25. overdue repeating task marked done lands in the future, on its own cadence
+  await check('overdue task rolls past today', async () => {
+    const r = await page.evaluate(() => {
+      const list = getTasks();
+      const due = daysAgoStr(30);
+      list.push({ id: 'e2eoverdue', name: 'e2e overdue', unit: '', due, freq: 'Weekly', status: 'Scheduled', assignee: '' });
+      setTasks(list);
+      setTaskStatus('e2eoverdue', 'Done');
+      const t = getTasks().find(x => x.id === 'e2eoverdue');
+      setTasks(getTasks().filter(x => x.id !== 'e2eoverdue'));
+      return { due, next: t.due, today: todayStr(), gap: daysBetween(due, t.due) };
+    });
+    if (!(r.next > r.today)) throw new Error(`next due ${r.next} not after today ${r.today}`);
+    if (r.gap % 7) throw new Error('lost weekly cadence: ' + r.gap + ' days');
+    return `${r.due} → ${r.next}`;
+  });
+
+  // 26. removing a Settings chip keeps its records reachable through the filters
+  await check('filters keep values removed from Settings', async () => {
+    const opts = await page.evaluate(() => {
+      CFG.units = CFG.units.filter(u => u !== 'Uptown'); saveConfig();
+      navigate('defects');
+      const o = [...document.querySelectorAll('#def-f-unit option')].map(x => x.value);
+      learnValue('units', 'Uptown');
+      return o;
+    });
+    if (!opts.includes('Uptown')) throw new Error('Uptown missing from filter: ' + opts);
+  });
+
+  // 27. tables say when they're capped and can show everything
+  await check('table cap shows all on request', async () => {
+    const r = await page.evaluate(() => {
+      const list = getInspections();
+      for (let k = 0; k < 150; k++) list.push({ id: 'cap' + k, date: daysAgoStr(400), unit: 'Downtown', area: '', inspector: '', score: 90, notes: 'cap filler', photos: [], created: 0 });
+      setInspections(list);
+      navigate('inspections');
+      const before = document.querySelectorAll('#insp-tbody tr').length;
+      const btn = document.querySelector('#insp-tbody [data-act="showall"]');
+      if (!btn) return { err: 'no show-all button with ' + list.length + ' rows' };
+      btn.click();
+      const after = document.querySelectorAll('#insp-tbody tr').length;
+      setInspections(getInspections().filter(x => !x.id.startsWith('cap')));
+      return { before, after, total: list.length };
+    });
+    if (r.err) throw new Error(r.err);
+    if (r.before !== 201 || r.after !== r.total) throw new Error(JSON.stringify(r));
+    return `${r.before - 1} → ${r.after} rows`;
+  });
+
   // screenshots for the README
   const shotDir = process.env.SHOT_DIR;
   if (shotDir) {

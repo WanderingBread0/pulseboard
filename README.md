@@ -43,7 +43,7 @@ First launch runs a 30-second setup wizard: name your organization, say what you
 - **Six Sigma analytics, computed for real** — process sigma level and DPMO from your pass rate (with the standard 1.5σ shift), an individuals control chart with ±3σ limits estimated via moving range, Pareto analysis, and mean time to resolve.
 - **Custom KPI tiles** — put any number you track elsewhere (cost/sq ft, uptime, NPS) on the overview with a target and a green/red check.
 - **Data is yours** — one-click JSON backup/restore and CSV exports for Excel/Sheets. Everything lives in `localStorage`; clear it from *Data & Backup* any time.
-- **Dark, colorblind-validated charts** — the palette passes CVD-separation and contrast checks; every chart has a legend and a table twin.
+- **Dark, colorblind-validated charts** — the palette passes CVD-separation and contrast checks, and every chart has a legend or labelled axes.
 
 ![Six Sigma analytics](docs/analytics.png)
 
