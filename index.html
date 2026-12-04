@@ -152,6 +152,7 @@ select.mini{width:auto;padding:3px 6px;font-size:12px;border-radius:6px}
 .chip{display:inline-flex;align-items:center;gap:7px;background:var(--surface-2);border:1px solid var(--border);border-radius:20px;padding:4px 6px 4px 12px;font-size:12.5px;color:var(--text-2)}
 .chip button{background:none;border:none;color:var(--muted);font-size:13px;line-height:1;padding:2px 5px;border-radius:50%}
 .chip button:hover{color:#f08c8c}
+.chip button[data-chip-ren]:hover{color:#8fc0f5}
 .chip-add{display:flex;gap:8px;max-width:380px}
 .preset{background:var(--surface-2);border:1px solid var(--border);border-radius:20px;padding:6px 14px;color:var(--text-2);font-size:13px}
 .preset:hover,.preset.sel{border-color:var(--s1);color:#8fc0f5;background:rgba(57,135,229,0.1)}
@@ -203,6 +204,28 @@ select.mini{width:auto;padding:3px 6px;font-size:12px;border-radius:6px}
 .set-sec:last-child{border-bottom:none}
 .set-sec h4{font-size:13px;margin-bottom:10px;color:var(--text)}
 .set-sec .hint{font-size:12px;color:var(--muted);margin-bottom:8px}
+
+/* ---------- printable report ---------- */
+#print-report{display:none}
+@media print{
+  @page{margin:14mm}
+  body{background:#fff;color:#111}
+  .app,#toast,.modal-backdrop{display:none!important}
+  #print-report{display:block;font-size:11.5px;color:#111}
+  #print-report h1{font-size:19px;margin-bottom:2px}
+  #print-report h2{font-size:13.5px;margin:16px 0 6px;border-bottom:1px solid #bbb;padding-bottom:3px;break-after:avoid}
+  #print-report .meta{color:#555;margin-bottom:10px}
+  #print-report table{width:100%;border-collapse:collapse;font-size:11px;break-inside:auto}
+  #print-report tr{break-inside:avoid}
+  #print-report th{color:#444;font-size:10px;border-bottom:1px solid #999;padding:4px 6px;text-align:left}
+  #print-report td{color:#111;border-bottom:1px solid #ddd;padding:4px 6px}
+  #print-report .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+  #print-report .kpi{border:1px solid #ccc;border-radius:6px;padding:6px 8px}
+  #print-report .kpi b{display:block;font-size:16px}
+  #print-report .charts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  #print-report .charts img{width:100%;background:#1a1a19;border-radius:6px;padding:6px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  #print-report .muted{color:#666}
+}
 
 @media(max-width:920px){
   .app{flex-direction:column}
@@ -271,6 +294,7 @@ select.mini{width:auto;padding:3px 6px;font-size:12px;border-radius:6px}
         <button class="btn" id="btn-ov-backup">Download backup</button>
       </div>
       <div id="ov-content" style="display:contents">
+        <div class="toolbar"><div class="spacer"></div><button class="btn-ghost" id="btn-print" title="Printable summary of the selected date range — print or save as PDF">🖨 Print report</button></div>
         <div class="grid-4" id="kpi-row"></div>
         <div class="grid-2">
           <div class="card">
@@ -355,7 +379,7 @@ select.mini{width:auto;padding:3px 6px;font-size:12px;border-radius:6px}
       <div class="toolbar">
         <select id="def-f-unit" style="width:auto"></select>
         <select id="def-f-status" style="width:auto">
-          <option value="">All statuses</option><option>Open</option><option>In Progress</option><option>Resolved</option>
+          <option value="">All statuses</option><option>Open</option><option>In Progress</option><option>Resolved</option><option value="__late">⚠ Past target</option>
         </select>
         <select id="def-f-priority" style="width:auto">
           <option value="">All priorities</option><option>High</option><option>Medium</option><option>Low</option>
@@ -415,7 +439,7 @@ select.mini{width:auto;padding:3px 6px;font-size:12px;border-radius:6px}
         <h3>Defect log</h3>
         <div class="tbl-wrap">
         <table>
-          <thead><tr><th>Date</th><th class="u-sing">Site</th><th>Category</th><th>Priority</th><th>Status</th><th>Assignee</th><th>Description</th><th></th></tr></thead>
+          <thead><tr><th>Date</th><th class="u-sing">Site</th><th>Category</th><th>Priority</th><th>Status</th><th title="Days open vs the target for its priority">Age</th><th>Assignee</th><th>Description</th><th></th></tr></thead>
           <tbody id="def-tbody"></tbody>
         </table>
         </div>
@@ -554,6 +578,15 @@ select.mini{width:auto;padding:3px 6px;font-size:12px;border-radius:6px}
           </div>
         </div>
         <div class="set-sec">
+          <h4>Target days to fix a defect</h4>
+          <div class="hint">Open defects older than this, by priority, are flagged "past target" in the Defects table and on the Overview.</div>
+          <div class="frm">
+            <div class="fld"><label>High</label><input type="number" id="set-sla-high" min="1" max="365"></div>
+            <div class="fld"><label>Medium</label><input type="number" id="set-sla-med" min="1" max="365"></div>
+            <div class="fld"><label>Low</label><input type="number" id="set-sla-low" min="1" max="365"></div>
+          </div>
+        </div>
+        <div class="set-sec">
           <h4>Scoring thresholds</h4>
           <div class="hint">An inspection passes at or above the pass threshold; below the marginal threshold it fails; in between it's marginal.</div>
           <div class="frm">
@@ -612,6 +645,7 @@ select.mini{width:auto;padding:3px 6px;font-size:12px;border-radius:6px}
 <datalist id="dl-people"></datalist>
 
 <div id="toast"></div>
+<div id="print-report" aria-hidden="true"></div>
 
 <!-- ============ PHOTO LIGHTBOX ============ -->
 <div class="modal-backdrop" id="lightbox">
@@ -719,6 +753,9 @@ const DEFAULT_CONFIG = {
   photoMax: 4,
   photoMaxDim: 1280,
   photoQuality: 70,
+  slaHigh: 2,     // target days to fix, by priority
+  slaMedium: 7,
+  slaLow: 30,
   kpis: []
 };
 /* Coerce any loaded/imported config to the exact shape the app expects —
@@ -734,6 +771,7 @@ function sanitizeConfig(raw){
   c.photoMax = sanNum(raw.photoMax, 1, 12, c.photoMax);
   c.photoMaxDim = sanNum(raw.photoMaxDim, 480, 4096, c.photoMaxDim);
   c.photoQuality = sanNum(raw.photoQuality, 30, 95, c.photoQuality);
+  ['slaHigh','slaMedium','slaLow'].forEach(k => { c[k] = Math.round(sanNum(raw[k], 1, 365, c[k])); });
   if(Array.isArray(raw.kpis)) c.kpis = raw.kpis.filter(k => k && typeof k === 'object').map(k => ({
     label: sanStr(k.label), value: sanStr(k.value), suffix: sanStr(k.suffix),
     target: sanStr(k.target), dir: k.dir === 'down' ? 'down' : 'up' }));
@@ -804,6 +842,10 @@ function toast(msg){
   const t = $('toast'); t.textContent = msg; t.classList.add('show');
   clearTimeout(toast._h); toast._h = setTimeout(() => t.classList.remove('show'), 2400);
 }
+/* defect aging: days open (to resolution, or to today) vs the priority's target */
+function defectTarget(d){ return CFG['sla' + (d.priority || 'Medium')] || CFG.slaMedium; }
+function defectAge(d){ return d.date ? Math.max(0, daysBetween(d.date, (d.status === 'Resolved' && d.resolved) || todayStr())) : 0; }
+function isPastTarget(d){ return d.status !== 'Resolved' && defectAge(d) > defectTarget(d); }
 function scoreStatus(score){
   const s = Number(score);
   if(s >= CFG.passThreshold) return 'Pass';
@@ -841,7 +883,10 @@ function sanitizeDefects(arr){ return sanRecords(arr, r => ({ id: sanId(r.id), d
 function sanitizeTasks(arr){ return sanRecords(arr, r => ({ id: sanId(r.id), name: sanStr(r.name) || 'Untitled task',
   unit: sanStr(r.unit), due: sanDate(r.due) || todayStr(),
   freq: sanEnum(r.freq, ['One-time','Daily','Weekly','Monthly','Quarterly'], 'One-time'),
-  status: sanEnum(r.status, ['Scheduled','Done'], 'Scheduled'), assignee: sanStr(r.assignee) })); }
+  status: sanEnum(r.status, ['Scheduled','Done'], 'Scheduled'), assignee: sanStr(r.assignee),
+  history: (Array.isArray(r.history) ? r.history : []).filter(h => h && typeof h === 'object')
+    .map(h => ({ done: sanDate(h.done), due: sanDate(h.due) })).filter(h => h.done).slice(-TASK_HISTORY_MAX) })); }
+const TASK_HISTORY_MAX = 50;
 
 /* inverse normal CDF (Acklam's approximation) → sigma level */
 function normInv(p){
@@ -996,6 +1041,7 @@ function computeStats(){
   // defects
   s.openDefects = allDefects.filter(d => d.status !== 'Resolved'); // current state — not range-limited
   s.highOpen = s.openDefects.filter(d => d.priority === 'High').length;
+  s.lateOpen = s.openDefects.filter(isPastTarget).length;
   const catCount = {};
   defects.forEach(d => { const c = d.category || 'Uncategorized'; catCount[c] = (catCount[c] || 0) + 1; });
   s.paretoCats = Object.entries(catCount).sort((a,b) => b[1] - a[1]);
@@ -1016,6 +1062,12 @@ function computeStats(){
   s.taskDone = tasks.filter(t => t.status === 'Done').length;
   s.taskOverdue = tasks.filter(t => t.status !== 'Done' && t.due && t.due < today).length;
   s.taskCompliance = s.taskTotal ? (s.taskTotal - s.taskOverdue) / s.taskTotal : null;
+  // completion history: share of completions done on or before their due date
+  const comps = [];
+  tasks.forEach(t => (t.history || []).forEach(h => comps.push(h)));
+  s.taskCompletions = comps.length;
+  s.taskOnTime = comps.filter(h => !h.due || h.done <= h.due).length;
+  s.taskOnTimeRate = comps.length ? s.taskOnTime / comps.length : null;
 
   return s;
 }
@@ -1208,6 +1260,9 @@ renderers.overview = function(){
     s.highOpen ? `${s.highOpen} high priority` : (s.defects.length ? 'none high priority' : 'none reported'),
     s.highOpen ? 'down-bad' : '',
     s.highOpen ? 'defects:{"priority":"High"}' : 'defects');
+  if(s.openDefects.length) tiles += tile('Defects past target', s.lateOpen,
+    s.lateOpen ? 'open longer than their priority allows' : 'all within target days',
+    s.lateOpen ? 'down-bad' : 'up-good', 'defects:{"status":"__late"}');
   tiles += tile('Overdue tasks', s.taskOverdue, s.taskTotal ? `of ${s.taskTotal} scheduled` : 'no tasks yet', s.taskOverdue ? 'down-bad' : '', 'tasks');
   (CFG.kpis || []).forEach(k => {
     if(!k.label) return; // rows still being typed in the Settings editor
@@ -1305,6 +1360,65 @@ function renderPareto(key, paretoCats){
                 y: { grid: { color: INK.grid }, border: { display:false }, min: 0, max: 100, ticks: { color: INK.muted, callback: v => v + '%' } } },
       ...chartClick(i => drillToDefects({ category: labels[i] })) }
   });
+}
+
+/* ================================================================
+   PRINTABLE REPORT — a plain summary of the selected range for leadership
+   ================================================================ */
+function buildReport(){
+  const s = computeStats();
+  const pct = v => v === null ? '—' : (v * 100).toFixed(1) + '%';
+  const kpi = (l, v) => `<div class="kpi">${esc(l)}<b>${v}</b></div>`;
+  const tbl = (head, rows, empty) => rows.length
+    ? `<table><thead><tr>${head.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table>`
+    : `<p class="muted">${esc(empty)}</p>`;
+  const img = key => charts[key] ? `<img src="${charts[key].toBase64Image()}" alt="">` : '';
+
+  // per-unit summary
+  const units = {};
+  const u = name => (units[name || '—'] = units[name || '—'] || { n: 0, sum: 0, pass: 0, found: 0, open: 0 });
+  s.insp.forEach(i => { const x = u(i.unit); x.n++; x.sum += Number(i.score); if(scoreStatus(i.score) === 'Pass') x.pass++; });
+  s.defects.forEach(d => u(d.unit).found++);
+  s.openDefects.forEach(d => u(d.unit).open++);
+  const unitRows = Object.entries(units).sort((a,b) => a[0].localeCompare(b[0])).map(([name, x]) => [
+    esc(name), x.n, x.n ? (x.sum / x.n).toFixed(1) : '—', x.n ? pct(x.pass / x.n) : '—', x.found, x.open]);
+
+  const total = s.paretoCats.reduce((a,c) => a + c[1], 0);
+  const catRows = s.paretoCats.slice(0, 8).map(([c, n]) => [esc(c), n, pct(n / total)]);
+  const watch = s.openDefects.filter(d => d.priority === 'High' || isPastTarget(d))
+    .sort((a,b) => defectAge(b) - defectAge(a)).slice(0, 25)
+    .map(d => [fmtDate(d.date), esc(d.unit || '—'), esc(d.category), esc(d.priority), defectAge(d) + 'd' + (isPastTarget(d) ? ' ⚠' : ''), esc(d.assignee || '—'), esc(d.notes || '')]);
+  const today = todayStr();
+  const overdue = s.tasks.filter(t => t.status !== 'Done' && t.due && t.due < today).sort((a,b) => a.due.localeCompare(b.due))
+    .map(t => [esc(t.name), esc(t.unit || '—'), fmtDate(t.due), daysBetween(t.due, today) + 'd', esc(t.assignee || '—')]);
+
+  $('print-report').innerHTML = `
+    <h1>${esc(CFG.orgName)} — Quality report</h1>
+    <div class="meta">${esc(rangeLabel().replace(/^./, c => c.toUpperCase()))} · generated ${fmtDate(today)} · PulseBoard</div>
+    <div class="kpis">
+      ${kpi('Inspections', s.inspCount)}${kpi('Pass rate', pct(s.passRate))}
+      ${kpi('Average score', s.avgScore === null ? '—' : s.avgScore.toFixed(1))}${kpi('Sigma level', s.sigma === null ? '—' : s.sigma.toFixed(2) + 'σ' + (s.inspCount < SIGMA_MIN_N ? '*' : ''))}
+      ${kpi('Defects found', s.defects.length)}${kpi('Open defects (now)', s.openDefects.length)}
+      ${kpi('Past target (now)', s.lateOpen)}${kpi('Avg days to resolve', s.mttr === null ? '—' : s.mttr.toFixed(1))}
+      ${kpi('Overdue tasks (now)', s.taskOverdue)}${kpi('Tasks done on time', pct(s.taskOnTimeRate))}
+    </div>
+    ${s.inspCount && s.inspCount < SIGMA_MIN_N ? `<p class="muted" style="margin-top:4px">* Sigma based on only ${s.inspCount} inspections — rough estimate.</p>` : ''}
+    <div class="charts" style="margin-top:10px">${img('ov-trend')}${img('ov-pareto')}</div>
+    <h2>By ${esc(CFG.unitSingular.toLowerCase())}</h2>
+    ${tbl([CFG.unitSingular, 'Inspections', 'Avg score', 'Pass rate', 'Defects found', 'Open now'], unitRows, 'No records in this range.')}
+    <h2>Top defect categories</h2>
+    ${tbl(['Category', 'Defects', 'Share'], catRows, 'No defects in this range.')}
+    <h2>Open defects to watch — high priority or past target</h2>
+    ${tbl(['Found', CFG.unitSingular, 'Category', 'Priority', 'Age', 'Assigned', 'Description'], watch, 'None — nice.')}
+    <h2>Overdue tasks</h2>
+    ${tbl(['Task', CFG.unitSingular, 'Was due', 'Late by', 'Assigned'], overdue, 'None — everything is on schedule.')}`;
+}
+function printReport(){
+  navigate('overview'); // make sure the charts the report embeds are rendered
+  // finish any running animation so the snapshot isn't a half-drawn chart
+  ['ov-trend', 'ov-pareto'].forEach(k => { if(charts[k]){ charts[k].stop(); charts[k].update('none'); } });
+  buildReport();
+  window.print();
 }
 
 /* ================================================================
@@ -1488,16 +1602,18 @@ renderers.defects = function(){
   let rows = allDefs.filter(r => inRange(r.date)).sort((a,b) => (b.date || '').localeCompare(a.date || '') || (b.created || 0) - (a.created || 0));
   if(fQ) rows = rows.filter(r => [r.notes, r.category, r.assignee, r.unit].join(' ').toLowerCase().includes(fQ));
   if(fU) rows = rows.filter(r => r.unit === fU);
-  if(fS) rows = rows.filter(r => r.status === fS);
+  if(fS === '__late') rows = rows.filter(isPastTarget);
+  else if(fS) rows = rows.filter(r => r.status === fS);
   if(fP) rows = rows.filter(r => r.priority === fP);
   if(fC) rows = rows.filter(r => r.category === fC);
 
   const open = rows.filter(r => r.status !== 'Resolved').length;
   const high = rows.filter(r => r.priority === 'High' && r.status !== 'Resolved').length;
+  const late = rows.filter(isPastTarget).length;
   const resolved = rows.filter(r => r.status === 'Resolved');
   $('def-stats').innerHTML =
     tile('Matching defects', rows.length, VIEW.range === 'all' ? 'with current filters' : 'found in ' + rangeLabel()) +
-    tile('Open', open, high ? `${high} high priority` : '', high ? 'down-bad' : '') +
+    tile('Open', open, [high ? `${high} high priority` : '', late ? `${late} past target` : ''].filter(Boolean).join(' · '), (high || late) ? 'down-bad' : '') +
     tile('Resolved', resolved.length, '') +
     tile('This month', rows.filter(r => monthKey(r.date) === monthKey(todayStr())).length, 'reported');
 
@@ -1530,7 +1646,7 @@ renderers.defects = function(){
     });
   }
 
-  const cap = capRows('def', rows, 8);
+  const cap = capRows('def', rows, 9);
   $('def-tbody').innerHTML = (cap.shown.map(r => `<tr>
     <td class="num" style="white-space:nowrap">${fmtDate(r.date)}</td>
     <td>${esc(r.unit)}</td><td>${esc(r.category)}</td>
@@ -1538,6 +1654,7 @@ renderers.defects = function(){
     <td><select class="mini" data-act="status" data-id="${esc(r.id)}">
       ${['Open','In Progress','Resolved'].map(st => `<option ${st === r.status ? 'selected' : ''}>${st}</option>`).join('')}
     </select></td>
+    <td class="num" style="white-space:nowrap${isPastTarget(r) ? ';color:#f08c8c;font-weight:600' : ''}" title="Target: ${defectTarget(r)} days for ${esc(r.priority)}">${isPastTarget(r) ? '⚠ ' : ''}${defectAge(r)}d</td>
     <td>${esc(r.assignee) || '—'}</td>
     <td style="max-width:280px">${esc(r.notes) || '—'}</td>
     <td><div class="row-act">
@@ -1545,7 +1662,7 @@ renderers.defects = function(){
       <button class="icon-btn" data-act="edit" data-id="${esc(r.id)}" title="Edit">✎</button>
       <button class="icon-btn" data-act="del" data-id="${esc(r.id)}" title="Delete">✕</button>
     </div></td></tr>`).join('') + cap.more)
-    || `<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:26px">No defects match — that's either great news or missing filters 🎉</td></tr>`;
+    || `<tr><td colspan="9" style="text-align:center;color:var(--muted);padding:26px">No defects match — that's either great news or missing filters 🎉</td></tr>`;
 };
 
 /* ================================================================
@@ -1573,9 +1690,12 @@ function saveTask(){
     unit: $('task-unit').value.trim(),
     due: $('task-due').value || todayStr(),
     freq: $('task-freq').value,
-    status: taskEditId ? (getTasks().find(t => t.id === taskEditId) || {}).status || 'Scheduled' : 'Scheduled',
-    assignee: $('task-assignee').value.trim()
+    status: 'Scheduled',
+    assignee: $('task-assignee').value.trim(),
+    history: []
   };
+  const prev = taskEditId ? getTasks().find(t => t.id === taskEditId) : null;
+  if(prev){ rec.status = prev.status || 'Scheduled'; rec.history = prev.history || []; } // editing keeps completion history
   rec.unit = learnValue('units', rec.unit);
   rec.assignee = learnValue('people', rec.assignee);
   const list = getTasks();
@@ -1605,6 +1725,9 @@ function setTaskStatus(id, status){
   const list = getTasks();
   const t = list.find(x => x.id === id);
   if(!t) return;
+  if(status === 'Done' && t.status !== 'Done'){
+    t.history = (t.history || []).concat({ done: todayStr(), due: t.due }).slice(-TASK_HISTORY_MAX);
+  }
   if(status === 'Done' && t.freq !== 'One-time'){
     // roll forward on the task's own cadence until the next due date is in the
     // future — an overdue task marked done must not land on another past date
@@ -1625,16 +1748,18 @@ renderers.tasks = function(){
   $('task-stats').innerHTML =
     tile('Tasks', s.taskTotal, 'scheduled + done') +
     tile('Overdue', s.taskOverdue, s.taskOverdue ? 'needs attention' : 'all on track', s.taskOverdue ? 'down-bad' : 'up-good') +
-    tile('Done', s.taskDone, 'one-time tasks completed') +
-    `<div class="tile"><div class="lbl">On-time compliance</div><div class="val">${compliance === null ? '—' : (compliance * 100).toFixed(0) + '%'}</div><div class="meter"><div style="width:${compliance === null ? 0 : compliance * 100}%"></div></div></div>`;
+    tile('Completed on time', s.taskOnTimeRate === null ? '—' : (s.taskOnTimeRate * 100).toFixed(0) + '%',
+      s.taskCompletions ? `${s.taskOnTime} of ${s.taskCompletions} completions` : 'mark tasks done to start tracking') +
+    `<div class="tile"><div class="lbl">Not overdue right now</div><div class="val">${compliance === null ? '—' : (compliance * 100).toFixed(0) + '%'}</div><div class="meter"><div style="width:${compliance === null ? 0 : compliance * 100}%"></div></div></div>`;
 
   const rows = getTasks().slice().sort((a,b) => (a.due || '').localeCompare(b.due || ''));
   $('task-list').innerHTML = rows.map(t => {
     const overdue = t.status !== 'Done' && t.due && t.due < today;
+    const last = (t.history || []).length ? t.history[t.history.length - 1] : null;
     return `<div class="task-row ${overdue ? 'overdue' : ''}">
       <div class="t-main">
         <div class="t-name">${overdue ? '⚠ ' : ''}${esc(t.name)}</div>
-        <div class="t-meta">${esc(t.unit) || '—'} · ${esc(t.freq)} · due ${fmtDate(t.due)}${overdue ? ' · overdue' : ''}${t.assignee ? ' · ' + esc(t.assignee) : ''}</div>
+        <div class="t-meta">${esc(t.unit) || '—'} · ${esc(t.freq)} · due ${fmtDate(t.due)}${overdue ? ' · overdue' : ''}${t.assignee ? ' · ' + esc(t.assignee) : ''}${last ? ' · last done ' + fmtDate(last.done) + (last.due && last.done > last.due ? ' (late)' : '') : ''}</div>
       </div>
       <select class="mini" data-act="tstatus" data-id="${esc(t.id)}">
         ${['Scheduled','Done'].map(st => `<option ${st === t.status ? 'selected' : ''}>${st}</option>`).join('')}
@@ -1863,9 +1988,37 @@ const CHIP_SECTIONS = [
 function renderChips(){
   CHIP_SECTIONS.forEach(sec => {
     $(sec.chips).innerHTML = CFG[sec.key].map((v,i) =>
-      `<span class="chip">${esc(v)}<button data-chip-key="${sec.key}" data-chip-i="${i}" title="Remove">✕</button></span>`
+      `<span class="chip">${esc(v)}<button data-chip-ren="${sec.key}" data-chip-i="${i}" title="Rename or merge — updates every record">✎</button><button data-chip-key="${sec.key}" data-chip-i="${i}" title="Remove from suggestions (records keep it)">✕</button></span>`
     ).join('') || '<span style="color:var(--muted);font-size:12.5px">None yet — values you type into forms land here automatically.</span>';
   });
+}
+/* which record fields hold each Settings list's values */
+const LIST_FIELDS = {
+  units:      { insp: ['unit'], def: ['unit'], task: ['unit'] },
+  categories: { def: ['category'] },
+  areas:      { insp: ['area'] },
+  people:     { insp: ['inspector'], def: ['assignee'], task: ['assignee'] }
+};
+/* Rename a list value everywhere; renaming onto an existing value merges the two. */
+function renameValue(listKey, oldVal, newVal){
+  newVal = String(newVal || '').trim();
+  if(!newVal || newVal === oldVal) return 0;
+  const lo = oldVal.toLowerCase();
+  const existing = CFG[listKey].find(x => x.toLowerCase() === newVal.toLowerCase() && x.toLowerCase() !== lo);
+  const target = existing || newVal;
+  const f = LIST_FIELDS[listKey];
+  let n = 0;
+  const fix = (list, fields) => list.forEach(r => fields.forEach(k => { if(typeof r[k] === 'string' && r[k].toLowerCase() === lo){ r[k] = target; n++; } }));
+  const insp = getInspections(), defs = getDefects(), tasks = getTasks();
+  if(f.insp) fix(insp, f.insp);
+  if(f.def) fix(defs, f.def);
+  if(f.task) fix(tasks, f.task);
+  if(!(setInspections(insp) && setDefects(defs) && setTasks(tasks))) return -1;
+  const i = CFG[listKey].findIndex(x => x.toLowerCase() === lo);
+  if(existing){ if(i >= 0) CFG[listKey].splice(i, 1); }
+  else if(i >= 0) CFG[listKey][i] = target; else CFG[listKey].push(target);
+  saveConfig();
+  return n;
 }
 function renderKpiEditor(){
   $('kpi-editor').innerHTML = (CFG.kpis || []).map((k,i) => `
@@ -1890,6 +2043,9 @@ renderers.settings = function(){
   $('set-photo-max').value = CFG.photoMax;
   $('set-photo-dim').value = CFG.photoMaxDim;
   $('set-photo-q').value = CFG.photoQuality;
+  $('set-sla-high').value = CFG.slaHigh;
+  $('set-sla-med').value = CFG.slaMedium;
+  $('set-sla-low').value = CFG.slaLow;
   renderChips();
   renderKpiEditor();
 };
@@ -1903,6 +2059,9 @@ function saveSettings(){
   CFG.photoMax = sanNum($('set-photo-max').value, 1, 12, CFG.photoMax);
   CFG.photoMaxDim = sanNum($('set-photo-dim').value, 480, 4096, CFG.photoMaxDim);
   CFG.photoQuality = sanNum($('set-photo-q').value, 30, 95, CFG.photoQuality);
+  CFG.slaHigh = Math.round(sanNum($('set-sla-high').value, 1, 365, CFG.slaHigh));
+  CFG.slaMedium = Math.round(sanNum($('set-sla-med').value, 1, 365, CFG.slaMedium));
+  CFG.slaLow = Math.round(sanNum($('set-sla-low').value, 1, 365, CFG.slaLow));
   saveConfig();
   renderers.settings();
   toast('✓ Settings saved');
@@ -1984,6 +2143,7 @@ function init(){
   });
 
   // ---- overview
+  $('btn-print').addEventListener('click', printReport);
   $('btn-ov-sample').addEventListener('click', () => { genSample(); renderers.overview(); });
 
   // ---- inspections
@@ -2096,13 +2256,14 @@ function init(){
     download(`inspections-${todayStr()}.csv`, csv(rows), 'text/csv'); toast('✓ CSV downloaded');
   });
   $('btn-exp-def-csv').addEventListener('click', () => {
-    const rows = [['Date', CFG.unitSingular, 'Category','Priority','Status','Assignee','Resolved','Notes']]
-      .concat(getDefects().map(r => [r.date, r.unit, r.category, r.priority, r.status, r.assignee, r.resolved || '', r.notes]));
+    const rows = [['Date', CFG.unitSingular, 'Category','Priority','Status','Assignee','Resolved','Days open','Past target','Notes']]
+      .concat(getDefects().map(r => [r.date, r.unit, r.category, r.priority, r.status, r.assignee, r.resolved || '', defectAge(r), isPastTarget(r) ? 'Yes' : '', r.notes]));
     download(`defects-${todayStr()}.csv`, csv(rows), 'text/csv'); toast('✓ CSV downloaded');
   });
   $('btn-exp-task-csv').addEventListener('click', () => {
-    const rows = [['Task', CFG.unitSingular, 'Due','Frequency','Status','Assignee']]
-      .concat(getTasks().map(r => [r.name, r.unit, r.due, r.freq, r.status, r.assignee]));
+    const rows = [['Task', CFG.unitSingular, 'Due','Frequency','Status','Assignee','Times completed','Completed on time','Last done']]
+      .concat(getTasks().map(r => { const h = r.history || [];
+        return [r.name, r.unit, r.due, r.freq, r.status, r.assignee, h.length, h.filter(x => !x.due || x.done <= x.due).length, h.length ? h[h.length - 1].done : '']; }));
     download(`tasks-${todayStr()}.csv`, csv(rows), 'text/csv'); toast('✓ CSV downloaded');
   });
   $('btn-imp-json').addEventListener('click', () => {
@@ -2145,6 +2306,18 @@ function init(){
     if(chip){
       CFG[chip.dataset.chipKey].splice(Number(chip.dataset.chipI), 1);
       saveConfig(); renderChips();
+      return;
+    }
+    const ren = e.target.closest('[data-chip-ren]');
+    if(ren){
+      const key = ren.dataset.chipRen, oldVal = CFG[key][Number(ren.dataset.chipI)];
+      if(oldVal === undefined) return;
+      const nv = prompt(`Rename "${oldVal}" to:\n(Use an existing name to merge the two.)`, oldVal);
+      if(nv === null) return;
+      const merging = CFG[key].some(x => x.toLowerCase() === nv.trim().toLowerCase() && x.toLowerCase() !== oldVal.toLowerCase());
+      if(merging && !confirm(`"${nv.trim()}" already exists. Merge "${oldVal}" into it? Every record using "${oldVal}" will be changed.`)) return;
+      const n = renameValue(key, oldVal, nv);
+      if(n >= 0){ renderChips(); toast(`✓ ${merging ? 'Merged' : 'Renamed'} — ${n} record field${n === 1 ? '' : 's'} updated`); }
       return;
     }
     const kdel = e.target.closest('[data-kpi-del]');

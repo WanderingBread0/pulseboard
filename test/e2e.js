@@ -540,6 +540,99 @@ const puppeteer = require('puppeteer-core');
     }
   });
 
+  // 32. rename a unit everywhere, then merge it into another
+  await check('rename + merge list values', async () => {
+    const r = await page.evaluate(() => {
+      learnValue('units', 'Uptown');
+      const count = v => getInspections().filter(x => x.unit === v).length + getDefects().filter(x => x.unit === v).length + getTasks().filter(x => x.unit === v).length;
+      const before = count('Uptown');
+      const n1 = renameValue('units', 'Uptown', 'Uptown Plaza');
+      const afterRename = { old: count('Uptown'), neu: count('Uptown Plaza'), inList: CFG.units.includes('Uptown Plaza') && !CFG.units.includes('Uptown') };
+      const dtBefore = count('Downtown');
+      const n2 = renameValue('units', 'Uptown Plaza', 'downtown'); // case-insensitive merge
+      return { before, n1, afterRename, n2, merged: count('Downtown'), want: dtBefore + afterRename.neu,
+               gone: !CFG.units.includes('Uptown Plaza'), left: count('Uptown Plaza') };
+    });
+    if (r.n1 !== r.before || r.afterRename.old !== 0 || r.afterRename.neu !== r.before || !r.afterRename.inList) throw new Error('rename: ' + JSON.stringify(r));
+    if (r.merged !== r.want || !r.gone || r.left !== 0) throw new Error('merge: ' + JSON.stringify(r));
+    return `${r.n1} fields renamed, merged into Downtown`;
+  });
+
+  // 33. defect aging flags past-target defects and filters to them
+  await check('defect aging + past-target filter', async () => {
+    const r = await page.evaluate(() => {
+      const list = getDefects();
+      list.push({ id: 'agehi', date: daysAgoStr(5), unit: 'Downtown', category: 'Safety', priority: 'High', status: 'Open', assignee: '', notes: 'aging high', resolved: null, photos: [], created: 0 });
+      list.push({ id: 'agelo', date: daysAgoStr(5), unit: 'Downtown', category: 'Safety', priority: 'Low', status: 'Open', assignee: '', notes: 'aging low', resolved: null, photos: [], created: 0 });
+      setDefects(list);
+      const hi = getDefects().find(d => d.id === 'agehi'), lo = getDefects().find(d => d.id === 'agelo');
+      drillToDefects({ status: '__late' });
+      const rows = [...document.querySelectorAll('#def-tbody tr')].map(tr => tr.textContent);
+      const tileShown = (navigate('overview'), document.getElementById('kpi-row').textContent.includes('Defects past target'));
+      setDefects(getDefects().filter(d => !d.id.startsWith('age')));
+      return { hiLate: isPastTarget(hi), loLate: isPastTarget(lo), age: defectAge(hi),
+               hasHi: rows.some(t => t.includes('aging high')), hasLo: rows.some(t => t.includes('aging low')), tileShown };
+    });
+    if (!r.hiLate || r.loLate || r.age !== 5) throw new Error(JSON.stringify(r));
+    if (!r.hasHi || r.hasLo) throw new Error('past-target filter wrong: ' + JSON.stringify(r));
+    if (!r.tileShown) throw new Error('overview tile missing');
+  });
+
+  // 34. task completion history: records on-time vs late, survives edits
+  await check('task completion history', async () => {
+    const r = await page.evaluate(() => {
+      const list = getTasks();
+      list.push({ id: 'hist1', name: 'hist late', unit: '', due: daysAgoStr(3), freq: 'Weekly', status: 'Scheduled', assignee: '', history: [] });
+      list.push({ id: 'hist2', name: 'hist ontime', unit: '', due: daysAgoStr(-2), freq: 'One-time', status: 'Scheduled', assignee: '', history: [] });
+      setTasks(list);
+      setTaskStatus('hist1', 'Done'); setTaskStatus('hist2', 'Done');
+      // edit hist1 through the form — history must survive
+      navigate('tasks');
+      openTaskForm(getTasks().find(t => t.id === 'hist1'));
+      document.getElementById('task-name').value = 'hist late renamed';
+      saveTask();
+      const h1 = getTasks().find(t => t.id === 'hist1').history, h2 = getTasks().find(t => t.id === 'hist2').history;
+      const s = computeStats();
+      const tiles = document.getElementById('task-stats').textContent;
+      setTasks(getTasks().filter(t => !t.id.startsWith('hist')));
+      return { h1, h2, late: h1[0].done > h1[0].due, onTime: h2[0].done <= h2[0].due, tiles, comps: s.taskCompletions };
+    });
+    if (r.h1.length !== 1 || r.h2.length !== 1) throw new Error('history lost: ' + JSON.stringify(r));
+    if (!r.late || !r.onTime) throw new Error('on-time logic wrong');
+    if (!r.tiles.includes('Completed on time')) throw new Error('tile missing');
+    return `${r.comps} completions tracked`;
+  });
+
+  // 35. printable report renders the summary + chart snapshots
+  await check('printable report', async () => {
+    const r = await page.evaluate(() => {
+      window.print = () => {}; // no dialog in headless
+      printReport();
+      const el = document.getElementById('print-report');
+      return { h1: el.querySelector('h1').textContent, tables: el.querySelectorAll('table').length,
+               imgs: [...el.querySelectorAll('img')].filter(i => i.src.startsWith('data:image/png')).length };
+    });
+    if (!r.h1.includes('Acme Facilities')) throw new Error('title: ' + r.h1);
+    if (r.tables < 2 || r.imgs !== 2) throw new Error(JSON.stringify(r));
+    await page.emulateMediaType('print');
+    const vis = await page.evaluate(() => ({ app: getComputedStyle(document.querySelector('.app')).display,
+      rep: getComputedStyle(document.getElementById('print-report')).display }));
+    if (process.env.SHOT_DIR) await page.pdf({ path: `${process.env.SHOT_DIR}/report.pdf`, format: 'Letter' });
+    await page.emulateMediaType(null);
+    if (vis.app !== 'none' || vis.rep !== 'block') throw new Error('print CSS: ' + JSON.stringify(vis));
+    return `${r.tables} tables, ${r.imgs} charts`;
+  });
+
+  // 36. the desktop package version matches the app version
+  await check('version in sync', async () => {
+    const app = await page.evaluate(() => APP_VERSION);
+    const pkg = require('../desktop/package.json').version;
+    if (app !== pkg) throw new Error(`index.html ${app} vs desktop/package.json ${pkg}`);
+    const sw = require('fs').readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
+    if (!sw.includes(`pulseboard-v${app}`)) throw new Error('sw.js cache name not bumped to ' + app);
+    return app;
+  });
+
   // screenshots for the README
   const shotDir = process.env.SHOT_DIR;
   if (shotDir) {
