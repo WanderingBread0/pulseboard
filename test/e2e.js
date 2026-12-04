@@ -402,6 +402,237 @@ const puppeteer = require('puppeteer-core');
     await page.click(`#btn-${kind === 'insp' ? 'insp' : 'def'}-cancel`);
   });
 
+  // 25. overdue repeating task marked done lands in the future, on its own cadence
+  await check('overdue task rolls past today', async () => {
+    const r = await page.evaluate(() => {
+      const list = getTasks();
+      const due = daysAgoStr(30);
+      list.push({ id: 'e2eoverdue', name: 'e2e overdue', unit: '', due, freq: 'Weekly', status: 'Scheduled', assignee: '' });
+      setTasks(list);
+      setTaskStatus('e2eoverdue', 'Done');
+      const t = getTasks().find(x => x.id === 'e2eoverdue');
+      setTasks(getTasks().filter(x => x.id !== 'e2eoverdue'));
+      return { due, next: t.due, today: todayStr(), gap: daysBetween(due, t.due) };
+    });
+    if (!(r.next > r.today)) throw new Error(`next due ${r.next} not after today ${r.today}`);
+    if (r.gap % 7) throw new Error('lost weekly cadence: ' + r.gap + ' days');
+    return `${r.due} → ${r.next}`;
+  });
+
+  // 26. removing a Settings chip keeps its records reachable through the filters
+  await check('filters keep values removed from Settings', async () => {
+    const opts = await page.evaluate(() => {
+      CFG.units = CFG.units.filter(u => u !== 'Uptown'); saveConfig();
+      navigate('defects');
+      const o = [...document.querySelectorAll('#def-f-unit option')].map(x => x.value);
+      learnValue('units', 'Uptown');
+      return o;
+    });
+    if (!opts.includes('Uptown')) throw new Error('Uptown missing from filter: ' + opts);
+  });
+
+  // 27. tables say when they're capped and can show everything
+  await check('table cap shows all on request', async () => {
+    const r = await page.evaluate(() => {
+      const list = getInspections();
+      for (let k = 0; k < 150; k++) list.push({ id: 'cap' + k, date: daysAgoStr(400), unit: 'Downtown', area: '', inspector: '', score: 90, notes: 'cap filler', photos: [], created: 0 });
+      setInspections(list);
+      navigate('inspections');
+      const before = document.querySelectorAll('#insp-tbody tr').length;
+      const btn = document.querySelector('#insp-tbody [data-act="showall"]');
+      if (!btn) return { err: 'no show-all button with ' + list.length + ' rows' };
+      btn.click();
+      const after = document.querySelectorAll('#insp-tbody tr').length;
+      setInspections(getInspections().filter(x => !x.id.startsWith('cap')));
+      return { before, after, total: list.length };
+    });
+    if (r.err) throw new Error(r.err);
+    if (r.before !== 201 || r.after !== r.total) throw new Error(JSON.stringify(r));
+    return `${r.before - 1} → ${r.after} rows`;
+  });
+
+  // 28. date range limits inspections/defects but open defects stay current-state
+  await check('date range filter', async () => {
+    const r = await page.evaluate(() => {
+      navigate('inspections');
+      const all = getInspections().length;
+      const sel = document.getElementById('range');
+      sel.value = '30'; sel.dispatchEvent(new Event('change'));
+      const s = computeStats();
+      const want = getInspections().filter(x => x.date >= daysAgoStr(29)).length;
+      const tileTxt = document.querySelector('#insp-stats .tile').textContent;
+      const openAll = getDefects().filter(d => d.status !== 'Resolved').length;
+      const stored = JSON.parse(localStorage.getItem('pb_view_v1')).range;
+      sel.value = 'all'; sel.dispatchEvent(new Event('change'));
+      return { all, n: s.inspCount, want, tileTxt, open: s.openDefects.length, openAll, stored,
+               shown: getComputedStyle(document.getElementById('range-wrap')).display };
+    });
+    if (r.n !== r.want || r.n >= r.all) throw new Error(`range count ${r.n}, want ${r.want} of ${r.all}`);
+    if (!r.tileTxt.includes('last 30 days')) throw new Error('tile not labelled: ' + r.tileTxt);
+    if (r.open !== r.openAll) throw new Error('open defects should ignore the range');
+    if (r.stored !== '30') throw new Error('range not remembered');
+    if (r.shown === 'none') throw new Error('range picker hidden on inspections');
+    return `${r.n} of ${r.all} inspections in last 30 days`;
+  });
+
+  // 29. defects text search
+  await check('defects search box', async () => {
+    const r = await page.evaluate(() => {
+      drillToDefects({}); // clear filters left by earlier drill checks
+      const q = document.getElementById('def-f-search');
+      q.value = 'photo defect'; q.dispatchEvent(new Event('input'));
+      const rows = [...document.querySelectorAll('#def-tbody tr')].map(tr => tr.textContent);
+      q.value = ''; q.dispatchEvent(new Event('input'));
+      return rows;
+    });
+    if (r.length !== 1 || !r[0].includes('photo defect')) throw new Error('search rows: ' + r.length);
+  });
+
+  // 30. backup reminder shows until a backup is downloaded
+  await check('backup reminder', async () => {
+    const r = await page.evaluate(async () => {
+      localStorage.removeItem('pb_lastbackup_v1');
+      navigate('overview');
+      const before = document.getElementById('ov-backup').style.display;
+      const msg = document.getElementById('ov-backup-msg').textContent;
+      await exportJSON();
+      const after = document.getElementById('ov-backup').style.display;
+      localStorage.setItem('pb_lastbackup_v1', String(Date.now() - 20 * 86400000));
+      renderers.overview();
+      const stale = document.getElementById('ov-backup-msg').textContent;
+      return { before, msg, after, stale };
+    });
+    if (r.before !== 'flex') throw new Error('reminder hidden with no backup');
+    if (r.after !== 'none') throw new Error('reminder still shown after backup');
+    if (!r.stale.includes('20 days')) throw new Error('stale message: ' + r.stale);
+    return r.stale;
+  });
+
+  // 31. hosted copy: installable manifest + works offline via the service worker
+  await check('installable + offline when hosted', async () => {
+    const http = require('http'), fs = require('fs');
+    const root = path.resolve(__dirname, '..');
+    const types = { '.html': 'text/html', '.js': 'text/javascript', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+    const srv = http.createServer((req, res) => {
+      let f = decodeURIComponent(req.url.split('?')[0]); if (f.endsWith('/')) f += 'index.html';
+      const fp = path.join(root, f);
+      if (!fp.startsWith(root) || !fs.existsSync(fp)) { res.writeHead(404); return res.end(); }
+      res.writeHead(200, { 'Content-Type': types[path.extname(fp)] || 'application/octet-stream' });
+      fs.createReadStream(fp).pipe(res);
+    }).listen(0);
+    const port = srv.address().port;
+    const p2 = await browser.newPage();
+    try {
+      await p2.goto(`http://localhost:${port}/`, { waitUntil: 'networkidle0' });
+      await p2.evaluate(() => navigator.serviceWorker.ready);
+      const manifest = await p2.$eval('link[rel="manifest"]', el => el.href).catch(() => null);
+      if (!manifest) throw new Error('no manifest link when hosted');
+      await p2.reload({ waitUntil: 'networkidle0' }); // let the SW populate its cache
+      await p2.setOfflineMode(true);
+      await p2.reload({ waitUntil: 'domcontentloaded' });
+      await sleep(400);
+      const ok = await p2.evaluate(() => typeof Chart !== 'undefined' && !!document.getElementById('page-overview'));
+      if (!ok) throw new Error('app did not load offline');
+      return 'loads offline';
+    } finally {
+      await p2.setOfflineMode(false).catch(() => {});
+      await p2.close(); srv.close();
+    }
+  });
+
+  // 32. rename a unit everywhere, then merge it into another
+  await check('rename + merge list values', async () => {
+    const r = await page.evaluate(() => {
+      learnValue('units', 'Uptown');
+      const count = v => getInspections().filter(x => x.unit === v).length + getDefects().filter(x => x.unit === v).length + getTasks().filter(x => x.unit === v).length;
+      const before = count('Uptown');
+      const n1 = renameValue('units', 'Uptown', 'Uptown Plaza');
+      const afterRename = { old: count('Uptown'), neu: count('Uptown Plaza'), inList: CFG.units.includes('Uptown Plaza') && !CFG.units.includes('Uptown') };
+      const dtBefore = count('Downtown');
+      const n2 = renameValue('units', 'Uptown Plaza', 'downtown'); // case-insensitive merge
+      return { before, n1, afterRename, n2, merged: count('Downtown'), want: dtBefore + afterRename.neu,
+               gone: !CFG.units.includes('Uptown Plaza'), left: count('Uptown Plaza') };
+    });
+    if (r.n1 !== r.before || r.afterRename.old !== 0 || r.afterRename.neu !== r.before || !r.afterRename.inList) throw new Error('rename: ' + JSON.stringify(r));
+    if (r.merged !== r.want || !r.gone || r.left !== 0) throw new Error('merge: ' + JSON.stringify(r));
+    return `${r.n1} fields renamed, merged into Downtown`;
+  });
+
+  // 33. defect aging flags past-target defects and filters to them
+  await check('defect aging + past-target filter', async () => {
+    const r = await page.evaluate(() => {
+      const list = getDefects();
+      list.push({ id: 'agehi', date: daysAgoStr(5), unit: 'Downtown', category: 'Safety', priority: 'High', status: 'Open', assignee: '', notes: 'aging high', resolved: null, photos: [], created: 0 });
+      list.push({ id: 'agelo', date: daysAgoStr(5), unit: 'Downtown', category: 'Safety', priority: 'Low', status: 'Open', assignee: '', notes: 'aging low', resolved: null, photos: [], created: 0 });
+      setDefects(list);
+      const hi = getDefects().find(d => d.id === 'agehi'), lo = getDefects().find(d => d.id === 'agelo');
+      drillToDefects({ status: '__late' });
+      const rows = [...document.querySelectorAll('#def-tbody tr')].map(tr => tr.textContent);
+      const tileShown = (navigate('overview'), document.getElementById('kpi-row').textContent.includes('Defects past target'));
+      setDefects(getDefects().filter(d => !d.id.startsWith('age')));
+      return { hiLate: isPastTarget(hi), loLate: isPastTarget(lo), age: defectAge(hi),
+               hasHi: rows.some(t => t.includes('aging high')), hasLo: rows.some(t => t.includes('aging low')), tileShown };
+    });
+    if (!r.hiLate || r.loLate || r.age !== 5) throw new Error(JSON.stringify(r));
+    if (!r.hasHi || r.hasLo) throw new Error('past-target filter wrong: ' + JSON.stringify(r));
+    if (!r.tileShown) throw new Error('overview tile missing');
+  });
+
+  // 34. task completion history: records on-time vs late, survives edits
+  await check('task completion history', async () => {
+    const r = await page.evaluate(() => {
+      const list = getTasks();
+      list.push({ id: 'hist1', name: 'hist late', unit: '', due: daysAgoStr(3), freq: 'Weekly', status: 'Scheduled', assignee: '', history: [] });
+      list.push({ id: 'hist2', name: 'hist ontime', unit: '', due: daysAgoStr(-2), freq: 'One-time', status: 'Scheduled', assignee: '', history: [] });
+      setTasks(list);
+      setTaskStatus('hist1', 'Done'); setTaskStatus('hist2', 'Done');
+      // edit hist1 through the form — history must survive
+      navigate('tasks');
+      openTaskForm(getTasks().find(t => t.id === 'hist1'));
+      document.getElementById('task-name').value = 'hist late renamed';
+      saveTask();
+      const h1 = getTasks().find(t => t.id === 'hist1').history, h2 = getTasks().find(t => t.id === 'hist2').history;
+      const s = computeStats();
+      const tiles = document.getElementById('task-stats').textContent;
+      setTasks(getTasks().filter(t => !t.id.startsWith('hist')));
+      return { h1, h2, late: h1[0].done > h1[0].due, onTime: h2[0].done <= h2[0].due, tiles, comps: s.taskCompletions };
+    });
+    if (r.h1.length !== 1 || r.h2.length !== 1) throw new Error('history lost: ' + JSON.stringify(r));
+    if (!r.late || !r.onTime) throw new Error('on-time logic wrong');
+    if (!r.tiles.includes('Completed on time')) throw new Error('tile missing');
+    return `${r.comps} completions tracked`;
+  });
+
+  // 35. printable report renders the summary + chart snapshots
+  await check('printable report', async () => {
+    const r = await page.evaluate(() => {
+      window.print = () => {}; // no dialog in headless
+      printReport();
+      const el = document.getElementById('print-report');
+      return { h1: el.querySelector('h1').textContent, tables: el.querySelectorAll('table').length,
+               imgs: [...el.querySelectorAll('img')].filter(i => i.src.startsWith('data:image/png')).length };
+    });
+    if (!r.h1.includes('Acme Facilities')) throw new Error('title: ' + r.h1);
+    if (r.tables < 2 || r.imgs !== 2) throw new Error(JSON.stringify(r));
+    await page.emulateMediaType('print');
+    const vis = await page.evaluate(() => ({ app: getComputedStyle(document.querySelector('.app')).display,
+      rep: getComputedStyle(document.getElementById('print-report')).display }));
+    if (process.env.SHOT_DIR) await page.pdf({ path: `${process.env.SHOT_DIR}/report.pdf`, format: 'Letter' });
+    await page.emulateMediaType(null);
+    if (vis.app !== 'none' || vis.rep !== 'block') throw new Error('print CSS: ' + JSON.stringify(vis));
+    return `${r.tables} tables, ${r.imgs} charts`;
+  });
+
+  // 36. the desktop package version matches the app version
+  await check('version in sync', async () => {
+    const app = await page.evaluate(() => APP_VERSION);
+    const pkg = require('../desktop/package.json').version;
+    if (app !== pkg) throw new Error(`index.html ${app} vs desktop/package.json ${pkg}`);
+    const sw = require('fs').readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
+    if (!sw.includes(`pulseboard-v${app}`)) throw new Error('sw.js cache name not bumped to ' + app);
+    return app;
+  });
+
   // screenshots for the README
   const shotDir = process.env.SHOT_DIR;
   if (shotDir) {
