@@ -5,6 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="description" content="PulseBoard — a free, self-contained process quality dashboard. Track inspections, defects, and recurring tasks for anything: sites, stores, schools, machines, teams.">
 <title>PulseBoard — Process Quality Dashboard</title>
+<meta name="theme-color" content="#1a1a19">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <script src="./chart.min.js"></script>
 <style>
 :root{
@@ -37,7 +42,11 @@ input,select,textarea{font:inherit}
 .side-foot{padding:14px 18px;border-top:1px solid var(--border);font-size:11.5px;color:var(--muted)}
 .side-foot a{color:var(--muted)}
 main{flex:1;min-width:0;display:flex;flex-direction:column}
-.topbar{padding:20px 26px 0}
+.topbar{padding:20px 26px 0;display:flex;align-items:flex-start;gap:16px;flex-wrap:wrap}
+.topbar .tb-text{flex:1;min-width:200px}
+#range-wrap{display:none;align-items:center;gap:8px;font-size:12.5px;color:var(--muted)}
+#range-wrap.show{display:flex}
+#range{width:auto}
 #page-title{font-size:21px;font-weight:700}
 #page-sub{color:var(--muted);font-size:13px;margin-top:2px}
 .content{padding:18px 26px 40px;display:flex;flex-direction:column;gap:16px}
@@ -65,6 +74,7 @@ main{flex:1;min-width:0;display:flex;flex-direction:column}
 .tile.clickable{cursor:pointer;transition:border-color .15s,transform .05s}
 .tile.clickable:hover{border-color:var(--s1)}
 .tile.clickable:active{transform:translateY(1px)}
+.tile.clickable:focus-visible,.act-row.clickable:focus-visible,.nav-item:focus-visible{outline:2px solid var(--s1);outline-offset:2px}
 .tile.clickable::after{content:"›";position:absolute;top:10px;right:12px;color:var(--muted);font-size:15px}
 .tile{position:relative}
 .hero{font-size:52px;font-weight:600;line-height:1.1}
@@ -133,6 +143,8 @@ select.mini{width:auto;padding:3px 6px;font-size:12px;border-radius:6px}
 .photo-thumb button{position:absolute;top:2px;right:2px;background:rgba(0,0,0,0.65);border:none;color:#fff;border-radius:50%;width:20px;height:20px;line-height:1;font-size:11px;cursor:pointer}
 .photo-thumb button:hover{background:rgba(208,59,59,0.85)}
 #lightbox .modal{max-width:820px}
+.cam-only{display:none}
+@media (pointer:coarse){ .cam-only{display:inline-block} }
 #lightbox img{max-width:100%;border-radius:10px;display:block;margin:0 auto 12px}
 
 /* ---------- chips ---------- */
@@ -140,6 +152,7 @@ select.mini{width:auto;padding:3px 6px;font-size:12px;border-radius:6px}
 .chip{display:inline-flex;align-items:center;gap:7px;background:var(--surface-2);border:1px solid var(--border);border-radius:20px;padding:4px 6px 4px 12px;font-size:12.5px;color:var(--text-2)}
 .chip button{background:none;border:none;color:var(--muted);font-size:13px;line-height:1;padding:2px 5px;border-radius:50%}
 .chip button:hover{color:#f08c8c}
+.chip button[data-chip-ren]:hover{color:#8fc0f5}
 .chip-add{display:flex;gap:8px;max-width:380px}
 .preset{background:var(--surface-2);border:1px solid var(--border);border-radius:20px;padding:6px 14px;color:var(--text-2);font-size:13px}
 .preset:hover,.preset.sel{border-color:var(--s1);color:#8fc0f5;background:rgba(57,135,229,0.1)}
@@ -192,6 +205,28 @@ select.mini{width:auto;padding:3px 6px;font-size:12px;border-radius:6px}
 .set-sec h4{font-size:13px;margin-bottom:10px;color:var(--text)}
 .set-sec .hint{font-size:12px;color:var(--muted);margin-bottom:8px}
 
+/* ---------- printable report ---------- */
+#print-report{display:none}
+@media print{
+  @page{margin:14mm}
+  body{background:#fff;color:#111}
+  .app,#toast,.modal-backdrop{display:none!important}
+  #print-report{display:block;font-size:11.5px;color:#111}
+  #print-report h1{font-size:19px;margin-bottom:2px}
+  #print-report h2{font-size:13.5px;margin:16px 0 6px;border-bottom:1px solid #bbb;padding-bottom:3px;break-after:avoid}
+  #print-report .meta{color:#555;margin-bottom:10px}
+  #print-report table{width:100%;border-collapse:collapse;font-size:11px;break-inside:auto}
+  #print-report tr{break-inside:avoid}
+  #print-report th{color:#444;font-size:10px;border-bottom:1px solid #999;padding:4px 6px;text-align:left}
+  #print-report td{color:#111;border-bottom:1px solid #ddd;padding:4px 6px}
+  #print-report .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+  #print-report .kpi{border:1px solid #ccc;border-radius:6px;padding:6px 8px}
+  #print-report .kpi b{display:block;font-size:16px}
+  #print-report .charts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  #print-report .charts img{width:100%;background:#1a1a19;border-radius:6px;padding:6px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  #print-report .muted{color:#666}
+}
+
 @media(max-width:920px){
   .app{flex-direction:column}
   .sidebar{width:100%;height:auto;position:static;border-right:none;border-bottom:1px solid var(--border)}
@@ -226,13 +261,24 @@ select.mini{width:auto;padding:3px 6px;font-size:12px;border-radius:6px}
       <button class="nav-item" data-page="data"><span class="ic">⇅</span> Data &amp; Backup</button>
       <button class="nav-item" data-page="settings"><span class="ic">⚙</span> Settings</button>
     </nav>
-    <div class="side-foot">PulseBoard v1.2 · local‑only, no server</div>
+    <div class="side-foot">PulseBoard v<span id="app-version"></span> · local‑only, no server</div>
   </aside>
 
   <main>
     <div class="topbar">
-      <div id="page-title">Overview</div>
-      <div id="page-sub"></div>
+      <div class="tb-text">
+        <div id="page-title">Overview</div>
+        <div id="page-sub"></div>
+      </div>
+      <label id="range-wrap">Showing
+        <select id="range">
+          <option value="all">All time</option>
+          <option value="30">Last 30 days</option>
+          <option value="90">Last 90 days</option>
+          <option value="365">Last 12 months</option>
+          <option value="ytd">This year</option>
+        </select>
+      </label>
     </div>
     <div class="content">
 
@@ -243,7 +289,12 @@ select.mini{width:auto;padding:3px 6px;font-size:12px;border-radius:6px}
         <p><strong>No data yet.</strong><br>Log your first inspection or defect — or load sample data to explore the dashboard.</p>
         <button class="btn" id="btn-ov-sample">Load sample data</button>
       </div>
+      <div id="ov-backup" class="card" style="display:none;border-color:rgba(250,178,25,0.45);flex-direction:row;align-items:center;gap:14px;flex-wrap:wrap">
+        <div style="flex:1;min-width:220px"><strong>💾 <span id="ov-backup-msg"></span></strong><br><span style="color:var(--muted);font-size:12.5px">Your records only live in this browser. A backup file is your copy if the browser is cleared or the device is replaced.</span></div>
+        <button class="btn" id="btn-ov-backup">Download backup</button>
+      </div>
       <div id="ov-content" style="display:contents">
+        <div class="toolbar"><div class="spacer"></div><button class="btn-ghost" id="btn-print" title="Printable summary of the selected date range — print or save as PDF">🖨 Print report</button></div>
         <div class="grid-4" id="kpi-row"></div>
         <div class="grid-2">
           <div class="card">
@@ -294,7 +345,9 @@ select.mini{width:auto;padding:3px 6px;font-size:12px;border-radius:6px}
           <div class="fld full"><label>Photos</label>
             <div class="photo-strip" id="insp-photo-strip"></div>
             <input type="file" id="insp-photo-input" accept="image/*" multiple style="display:none">
-            <button class="btn-ghost btn-sm" id="btn-insp-photo" type="button">📷 Add photos</button>
+            <input type="file" id="insp-camera-input" accept="image/*" capture="environment" style="display:none">
+            <button class="btn-ghost btn-sm cam-only" id="btn-insp-camera" type="button">📸 Take photo</button>
+            <button class="btn-ghost btn-sm" id="btn-insp-photo" type="button">🖼 Add photos</button>
           </div>
         </div>
         <div class="form-actions">
@@ -326,12 +379,13 @@ select.mini{width:auto;padding:3px 6px;font-size:12px;border-radius:6px}
       <div class="toolbar">
         <select id="def-f-unit" style="width:auto"></select>
         <select id="def-f-status" style="width:auto">
-          <option value="">All statuses</option><option>Open</option><option>In Progress</option><option>Resolved</option>
+          <option value="">All statuses</option><option>Open</option><option>In Progress</option><option>Resolved</option><option value="__late">⚠ Past target</option>
         </select>
         <select id="def-f-priority" style="width:auto">
           <option value="">All priorities</option><option>High</option><option>Medium</option><option>Low</option>
         </select>
         <select id="def-f-category" style="width:auto"></select>
+        <input type="text" id="def-f-search" placeholder="Search description, assignee…" style="width:220px">
         <div class="spacer"></div>
         <button class="btn" id="btn-def-new">＋ Report defect</button>
       </div>
@@ -357,7 +411,9 @@ select.mini{width:auto;padding:3px 6px;font-size:12px;border-radius:6px}
           <div class="fld full"><label>Photos</label>
             <div class="photo-strip" id="def-photo-strip"></div>
             <input type="file" id="def-photo-input" accept="image/*" multiple style="display:none">
-            <button class="btn-ghost btn-sm" id="btn-def-photo" type="button">📷 Add photos</button>
+            <input type="file" id="def-camera-input" accept="image/*" capture="environment" style="display:none">
+            <button class="btn-ghost btn-sm cam-only" id="btn-def-camera" type="button">📸 Take photo</button>
+            <button class="btn-ghost btn-sm" id="btn-def-photo" type="button">🖼 Add photos</button>
           </div>
         </div>
         <div class="form-actions">
@@ -383,7 +439,7 @@ select.mini{width:auto;padding:3px 6px;font-size:12px;border-radius:6px}
         <h3>Defect log</h3>
         <div class="tbl-wrap">
         <table>
-          <thead><tr><th>Date</th><th class="u-sing">Site</th><th>Category</th><th>Priority</th><th>Status</th><th>Assignee</th><th>Description</th><th></th></tr></thead>
+          <thead><tr><th>Date</th><th class="u-sing">Site</th><th>Category</th><th>Priority</th><th>Status</th><th title="Days open vs the target for its priority">Age</th><th>Assignee</th><th>Description</th><th></th></tr></thead>
           <tbody id="def-tbody"></tbody>
         </table>
         </div>
@@ -429,11 +485,12 @@ select.mini{width:auto;padding:3px 6px;font-size:12px;border-radius:6px}
           <h3>Process sigma level</h3>
           <div class="hero" id="an-sigma">—</div>
           <div class="sub" style="color:var(--text-2);margin-top:6px" id="an-dpmo">Log inspections to compute DPMO</div>
+          <div class="sub" style="color:var(--warn);margin-top:6px;font-size:12.5px" id="an-sample"></div>
           <div class="sub" style="color:var(--muted);margin-top:10px;font-size:12px">Computed from your inspection pass rate (score ≥ pass threshold), with the standard 1.5σ long-term shift.</div>
         </div>
         <div class="grid-4" style="grid-template-columns:1fr 1fr;align-content:start">
-          <div class="tile clickable" data-drill="inspections"><div class="lbl">First-pass yield</div><div class="val" id="an-pass">—</div><div class="sub">inspections at or above pass threshold</div></div>
-          <div class="tile clickable" data-drill='defects:{"status":"Resolved"}'><div class="lbl">Avg days to resolve</div><div class="val" id="an-mttr">—</div><div class="sub">resolved defects, found → fixed</div></div>
+          <div class="tile clickable" data-drill="inspections" tabindex="0" role="button"><div class="lbl">First-pass yield</div><div class="val" id="an-pass">—</div><div class="sub">inspections at or above pass threshold</div></div>
+          <div class="tile clickable" data-drill='defects:{"status":"Resolved"}' tabindex="0" role="button"><div class="lbl">Avg days to resolve</div><div class="val" id="an-mttr">—</div><div class="sub">resolved defects, found → fixed</div></div>
         </div>
       </div>
 
@@ -521,6 +578,15 @@ select.mini{width:auto;padding:3px 6px;font-size:12px;border-radius:6px}
           </div>
         </div>
         <div class="set-sec">
+          <h4>Target days to fix a defect</h4>
+          <div class="hint">Open defects older than this, by priority, are flagged "past target" in the Defects table and on the Overview.</div>
+          <div class="frm">
+            <div class="fld"><label>High</label><input type="number" id="set-sla-high" min="1" max="365"></div>
+            <div class="fld"><label>Medium</label><input type="number" id="set-sla-med" min="1" max="365"></div>
+            <div class="fld"><label>Low</label><input type="number" id="set-sla-low" min="1" max="365"></div>
+          </div>
+        </div>
+        <div class="set-sec">
           <h4>Scoring thresholds</h4>
           <div class="hint">An inspection passes at or above the pass threshold; below the marginal threshold it fails; in between it's marginal.</div>
           <div class="frm">
@@ -579,6 +645,7 @@ select.mini{width:auto;padding:3px 6px;font-size:12px;border-radius:6px}
 <datalist id="dl-people"></datalist>
 
 <div id="toast"></div>
+<div id="print-report" aria-hidden="true"></div>
 
 <!-- ============ PHOTO LIGHTBOX ============ -->
 <div class="modal-backdrop" id="lightbox">
@@ -657,12 +724,17 @@ Documentation</textarea></div>
    Data model: localStorage only. Keys are versioned (pb_*_v1).
    ================================================================ */
 
+/* The one place the version lives. desktop/package.json must match (checked by the test suite). */
+const APP_VERSION = '1.3.0';
+
 /* ---------------- storage ---------------- */
 const LS = {
   config: 'pb_config_v1',
   inspections: 'pb_inspections_v1',
   defects: 'pb_defects_v1',
-  tasks: 'pb_tasks_v1'
+  tasks: 'pb_tasks_v1',
+  view: 'pb_view_v1',          // UI state that survives reloads (date range)
+  lastBackup: 'pb_lastbackup_v1'
 };
 function load(key, fb){ try{ const r = localStorage.getItem(key); return r ? JSON.parse(r) : fb; }catch(e){ return fb; } }
 function save(key, val){ try{ localStorage.setItem(key, JSON.stringify(val)); return true; }catch(e){ toast('⚠ Could not save — storage full or blocked'); return false; } }
@@ -681,6 +753,9 @@ const DEFAULT_CONFIG = {
   photoMax: 4,
   photoMaxDim: 1280,
   photoQuality: 70,
+  slaHigh: 2,     // target days to fix, by priority
+  slaMedium: 7,
+  slaLow: 30,
   kpis: []
 };
 /* Coerce any loaded/imported config to the exact shape the app expects —
@@ -696,6 +771,7 @@ function sanitizeConfig(raw){
   c.photoMax = sanNum(raw.photoMax, 1, 12, c.photoMax);
   c.photoMaxDim = sanNum(raw.photoMaxDim, 480, 4096, c.photoMaxDim);
   c.photoQuality = sanNum(raw.photoQuality, 30, 95, c.photoQuality);
+  ['slaHigh','slaMedium','slaLow'].forEach(k => { c[k] = Math.round(sanNum(raw[k], 1, 365, c[k])); });
   if(Array.isArray(raw.kpis)) c.kpis = raw.kpis.filter(k => k && typeof k === 'object').map(k => ({
     label: sanStr(k.label), value: sanStr(k.value), suffix: sanStr(k.suffix),
     target: sanStr(k.target), dir: k.dir === 'down' ? 'down' : 'up' }));
@@ -703,6 +779,18 @@ function sanitizeConfig(raw){
 }
 let CFG = sanitizeConfig(load(LS.config, null));
 function saveConfig(){ save(LS.config, CFG); applyLabels(); refreshDatalists(); }
+
+/* ---------------- date range (Overview, Analytics, Inspections, Defects) ---------------- */
+const RANGE_LABELS = { all: 'all time', '30': 'last 30 days', '90': 'last 90 days', '365': 'last 12 months', ytd: 'this year' };
+const VIEW = (() => { const v = load(LS.view, {}); return { range: (v && RANGE_LABELS[v.range]) ? v.range : 'all' }; })();
+const RANGE_PAGES = ['overview', 'analytics', 'inspections', 'defects'];
+function rangeStart(){
+  if(VIEW.range === 'all') return '';
+  if(VIEW.range === 'ytd') return new Date().getFullYear() + '-01-01';
+  return daysAgoStr(Number(VIEW.range) - 1);
+}
+function inRange(dateStr){ const st = rangeStart(); return !st || (dateStr || '') >= st; }
+function rangeLabel(){ return RANGE_LABELS[VIEW.range]; }
 
 function getInspections(){ return load(LS.inspections, []); }
 function getDefects(){ return load(LS.defects, []); }
@@ -754,6 +842,10 @@ function toast(msg){
   const t = $('toast'); t.textContent = msg; t.classList.add('show');
   clearTimeout(toast._h); toast._h = setTimeout(() => t.classList.remove('show'), 2400);
 }
+/* defect aging: days open (to resolution, or to today) vs the priority's target */
+function defectTarget(d){ return CFG['sla' + (d.priority || 'Medium')] || CFG.slaMedium; }
+function defectAge(d){ return d.date ? Math.max(0, daysBetween(d.date, (d.status === 'Resolved' && d.resolved) || todayStr())) : 0; }
+function isPastTarget(d){ return d.status !== 'Resolved' && defectAge(d) > defectTarget(d); }
 function scoreStatus(score){
   const s = Number(score);
   if(s >= CFG.passThreshold) return 'Pass';
@@ -791,7 +883,10 @@ function sanitizeDefects(arr){ return sanRecords(arr, r => ({ id: sanId(r.id), d
 function sanitizeTasks(arr){ return sanRecords(arr, r => ({ id: sanId(r.id), name: sanStr(r.name) || 'Untitled task',
   unit: sanStr(r.unit), due: sanDate(r.due) || todayStr(),
   freq: sanEnum(r.freq, ['One-time','Daily','Weekly','Monthly','Quarterly'], 'One-time'),
-  status: sanEnum(r.status, ['Scheduled','Done'], 'Scheduled'), assignee: sanStr(r.assignee) })); }
+  status: sanEnum(r.status, ['Scheduled','Done'], 'Scheduled'), assignee: sanStr(r.assignee),
+  history: (Array.isArray(r.history) ? r.history : []).filter(h => h && typeof h === 'object')
+    .map(h => ({ done: sanDate(h.done), due: sanDate(h.due) })).filter(h => h.done).slice(-TASK_HISTORY_MAX) })); }
+const TASK_HISTORY_MAX = 50;
 
 /* inverse normal CDF (Acklam's approximation) → sigma level */
 function normInv(p){
@@ -811,6 +906,8 @@ function normInv(p){
   q = p - 0.5; r = q*q;
   return (((((a[0]*r+a[1])*r+a[2])*r+a[3])*r+a[4])*r+a[5])*q / (((((b[0]*r+b[1])*r+b[2])*r+b[3])*r+b[4])*r+1);
 }
+/* below this many inspections the sigma level is shown with a caution */
+const SIGMA_MIN_N = 30;
 function sigmaFromPass(passRate){
   if(passRate >= 1) return 6;
   if(passRate <= 0) return 0;
@@ -909,9 +1006,11 @@ function photoBadge(r){
 
 /* ---------------- computed stats ---------------- */
 function computeStats(){
-  const insp = getInspections(), defects = getDefects(), tasks = getTasks();
+  const allInsp = getInspections(), allDefects = getDefects(), tasks = getTasks();
+  const insp = allInsp.filter(r => inRange(r.date)), defects = allDefects.filter(r => inRange(r.date));
   const today = todayStr();
-  const s = { insp, defects, tasks };
+  const s = { insp, defects, tasks, allInsp, allDefects };
+  s.hasAny = !!(allInsp.length || allDefects.length || tasks.length);
 
   s.inspCount = insp.length;
   s.passCount = insp.filter(i => scoreStatus(i.score) === 'Pass').length;
@@ -922,21 +1021,27 @@ function computeStats(){
 
   // monthly avg score (chronological)
   const mm = {};
-  insp.forEach(i => { const k = monthKey(i.date); if(!k) return; (mm[k] = mm[k] || {sum:0,n:0}); mm[k].sum += Number(i.score); mm[k].n++; });
+  insp.forEach(i => { const k = monthKey(i.date); if(!k) return; (mm[k] = mm[k] || {sum:0,n:0,pass:0}); mm[k].sum += Number(i.score); mm[k].n++; if(scoreStatus(i.score) === 'Pass') mm[k].pass++; });
   s.monthKeys = monthSeq(Object.keys(mm).sort());
   s.monthlyAvg = s.monthKeys.map(k => mm[k] ? +(mm[k].sum / mm[k].n).toFixed(1) : null);
 
-  // this month vs last month avg (delta on tiles) — computed from the month key,
-  // not via setMonth() (which overflows on the 29th-31st and compares a month to itself)
+  // this month vs last month (delta on tiles) — always from ALL records so a short
+  // range can't cut last month off. Computed from the month key, not setMonth()
+  // (which overflows on the 29th-31st and compares a month to itself).
+  const am = {};
+  allInsp.forEach(i => { const k = monthKey(i.date); if(!k) return; (am[k] = am[k] || {sum:0,n:0,pass:0}); am[k].sum += Number(i.score); am[k].n++; if(scoreStatus(i.score) === 'Pass') am[k].pass++; });
   const nowK = monthKey(today);
   const [ny, nmo] = nowK.split('-').map(Number);
   const prevK = nmo === 1 ? (ny - 1) + '-12' : ny + '-' + pad2(nmo - 1);
-  s.avgThisMonth = mm[nowK] ? mm[nowK].sum / mm[nowK].n : null;
-  s.avgPrevMonth = mm[prevK] ? mm[prevK].sum / mm[prevK].n : null;
+  s.avgThisMonth = am[nowK] ? am[nowK].sum / am[nowK].n : null;
+  s.avgPrevMonth = am[prevK] ? am[prevK].sum / am[prevK].n : null;
+  s.passThisMonth = am[nowK] ? am[nowK].pass / am[nowK].n : null;
+  s.passPrevMonth = am[prevK] ? am[prevK].pass / am[prevK].n : null;
 
   // defects
-  s.openDefects = defects.filter(d => d.status !== 'Resolved');
+  s.openDefects = allDefects.filter(d => d.status !== 'Resolved'); // current state — not range-limited
   s.highOpen = s.openDefects.filter(d => d.priority === 'High').length;
+  s.lateOpen = s.openDefects.filter(isPastTarget).length;
   const catCount = {};
   defects.forEach(d => { const c = d.category || 'Uncategorized'; catCount[c] = (catCount[c] || 0) + 1; });
   s.paretoCats = Object.entries(catCount).sort((a,b) => b[1] - a[1]);
@@ -957,6 +1062,12 @@ function computeStats(){
   s.taskDone = tasks.filter(t => t.status === 'Done').length;
   s.taskOverdue = tasks.filter(t => t.status !== 'Done' && t.due && t.due < today).length;
   s.taskCompliance = s.taskTotal ? (s.taskTotal - s.taskOverdue) / s.taskTotal : null;
+  // completion history: share of completions done on or before their due date
+  const comps = [];
+  tasks.forEach(t => (t.history || []).forEach(h => comps.push(h)));
+  s.taskCompletions = comps.length;
+  s.taskOnTime = comps.filter(h => !h.due || h.done <= h.due).length;
+  s.taskOnTimeRate = comps.length ? s.taskOnTime / comps.length : null;
 
   return s;
 }
@@ -1012,6 +1123,24 @@ function refreshDatalists(){
   fill('dl-areas', CFG.areas);
   fill('dl-people', CFG.people);
 }
+/* tables render the newest ROW_CAP rows; a footer says so and offers the rest */
+const ROW_CAP = 200;
+const showAll = { insp: false, def: false };
+function capRows(kind, rows, cols){
+  const limit = showAll[kind] ? rows.length : ROW_CAP;
+  const more = rows.length > limit
+    ? `<tr><td colspan="${cols}" style="text-align:center;color:var(--muted);padding:14px">Showing the newest ${limit} of ${rows.length} — <button class="btn-ghost btn-sm" data-act="showall" type="button">Show all ${rows.length}</button></td></tr>`
+    : '';
+  return { shown: rows.slice(0, limit), more };
+}
+/* Settings list ∪ values actually used in records (case-insensitive), so removing a
+   chip in Settings never strands old records outside every filter */
+function filterValues(listKey, records, field){
+  const out = CFG[listKey].slice();
+  const seen = new Set(out.map(v => v.toLowerCase()));
+  records.forEach(r => { const v = r[field]; if(v && !seen.has(v.toLowerCase())){ seen.add(v.toLowerCase()); out.push(v); } });
+  return out;
+}
 function fillFilterSelect(sel, values, allLabel){
   const cur = sel.value;
   sel.innerHTML = `<option value="">${esc(allLabel)}</option>` + values.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('');
@@ -1032,12 +1161,14 @@ const renderers = {};
 let currentPage = 'overview';
 function navigate(pid){
   if(!PAGES[pid]) return;
+  if(pid !== currentPage){ showAll.insp = false; showAll.def = false; }
   currentPage = pid;
   $$('.page').forEach(p => p.classList.remove('active'));
   $('page-' + pid).classList.add('active');
   $$('.nav-item').forEach(n => n.classList.toggle('active', n.dataset.page === pid));
   $('page-title').textContent = PAGES[pid].title;
   $('page-sub').textContent = PAGES[pid].sub();
+  $('range-wrap').classList.toggle('show', RANGE_PAGES.includes(pid));
   renderers[pid]();
 }
 
@@ -1048,11 +1179,12 @@ function navigate(pid){
    cleared so the drill shows exactly what was clicked. */
 function drillToDefects(f){
   f = f || {};
-  navigate('defects');
+  navigate('defects'); // renders → options include every value in the records
   $('def-f-unit').value = f.unit || '';
   $('def-f-status').value = f.status || '';
   $('def-f-priority').value = f.priority || '';
   $('def-f-category').value = f.category || '';
+  $('def-f-search').value = '';
   renderers.defects();
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
@@ -1083,7 +1215,7 @@ function chartClick(handler){
    ================================================================ */
 function tile(lbl, val, sub, subClass, drill){
   const cls = 'tile' + (drill ? ' clickable' : '');
-  const attr = drill ? ` data-drill="${esc(drill)}"` : '';
+  const attr = drill ? ` data-drill="${esc(drill)}" tabindex="0" role="button"` : '';
   return `<div class="${cls}"${attr}><div class="lbl">${esc(lbl)}</div><div class="val">${val}</div>${sub ? `<div class="sub ${subClass || ''}">${sub}</div>` : ''}</div>`;
 }
 /* Resolve a tile's data-drill token ("page" or "page:{json}") to an action.
@@ -1101,8 +1233,9 @@ function runDrill(token){
 }
 renderers.overview = function(){
   const s = computeStats();
-  const hasAny = s.inspCount || s.defects.length || s.taskTotal;
+  const hasAny = s.hasAny;
   $('ov-empty').style.display = hasAny ? 'none' : 'block';
+  renderBackupNag(hasAny);
   $('ov-content').style.display = hasAny ? 'contents' : 'none';
   if(!hasAny) return;
 
@@ -1111,20 +1244,25 @@ renderers.overview = function(){
   if(s.passRate !== null){
     let delta = '';
     let cls = '';
-    if(s.avgThisMonth !== null && s.avgPrevMonth !== null){
-      const d = s.avgThisMonth - s.avgPrevMonth;
-      delta = `${d >= 0 ? '▲' : '▼'} ${Math.abs(d).toFixed(1)} pts avg vs last month`;
+    if(s.passThisMonth !== null && s.passPrevMonth !== null){
+      const d = (s.passThisMonth - s.passPrevMonth) * 100;
+      delta = `${d >= 0 ? '▲' : '▼'} ${Math.abs(d).toFixed(1)} pts vs last month`;
       cls = d >= 0 ? 'up-good' : 'down-bad';
     }
     tiles += tile('Pass rate', (s.passRate * 100).toFixed(1) + '%', delta || `${s.passCount} of ${s.inspCount} inspections`, cls, 'inspections');
-    tiles += tile('Sigma level', s.sigma.toFixed(2) + 'σ', 'DPMO ' + s.dpmo.toLocaleString(), '', 'analytics');
+    tiles += tile('Sigma level', s.sigma.toFixed(2) + 'σ',
+      s.inspCount < SIGMA_MIN_N ? `⚠ only ${s.inspCount} inspection${s.inspCount > 1 ? 's' : ''} — rough estimate` : 'DPMO ' + s.dpmo.toLocaleString(),
+      s.inspCount < SIGMA_MIN_N ? 'down-bad' : '', 'analytics');
   } else {
-    tiles += tile('Pass rate', '—', 'no inspections yet', '', 'inspections');
+    tiles += tile('Pass rate', '—', s.allInsp.length ? 'no inspections in ' + rangeLabel() : 'no inspections yet', '', 'inspections');
   }
   tiles += tile('Open defects', s.openDefects.length,
     s.highOpen ? `${s.highOpen} high priority` : (s.defects.length ? 'none high priority' : 'none reported'),
     s.highOpen ? 'down-bad' : '',
     s.highOpen ? 'defects:{"priority":"High"}' : 'defects');
+  if(s.openDefects.length) tiles += tile('Defects past target', s.lateOpen,
+    s.lateOpen ? 'open longer than their priority allows' : 'all within target days',
+    s.lateOpen ? 'down-bad' : 'up-good', 'defects:{"status":"__late"}');
   tiles += tile('Overdue tasks', s.taskOverdue, s.taskTotal ? `of ${s.taskTotal} scheduled` : 'no tasks yet', s.taskOverdue ? 'down-bad' : '', 'tasks');
   (CFG.kpis || []).forEach(k => {
     if(!k.label) return; // rows still being typed in the Settings editor
@@ -1193,7 +1331,7 @@ renderers.overview = function(){
   s.defects.forEach(d => acts.push({ d: d.date, kind: 'def', id: d.id, html: `<span class="when">${fmtDate(d.date)}</span> ⚠ ${esc(d.priority)} defect at <strong>${esc(d.unit || '—')}</strong> · ${esc(d.category || 'Uncategorized')} — ${esc(d.status)}` }));
   acts.sort((a,b) => (b.d || '').localeCompare(a.d || ''));
   $('ov-activity').innerHTML = acts.length
-    ? acts.slice(0, 8).map(a => `<div class="act-row clickable" data-kind="${a.kind}" data-id="${esc(a.id)}" title="Open this record">${a.html}</div>`).join('')
+    ? acts.slice(0, 8).map(a => `<div class="act-row clickable" data-kind="${a.kind}" data-id="${esc(a.id)}" title="Open this record" tabindex="0" role="button">${a.html}</div>`).join('')
     : '<div style="color:var(--muted)">Nothing logged yet.</div>';
 };
 
@@ -1222,6 +1360,65 @@ function renderPareto(key, paretoCats){
                 y: { grid: { color: INK.grid }, border: { display:false }, min: 0, max: 100, ticks: { color: INK.muted, callback: v => v + '%' } } },
       ...chartClick(i => drillToDefects({ category: labels[i] })) }
   });
+}
+
+/* ================================================================
+   PRINTABLE REPORT — a plain summary of the selected range for leadership
+   ================================================================ */
+function buildReport(){
+  const s = computeStats();
+  const pct = v => v === null ? '—' : (v * 100).toFixed(1) + '%';
+  const kpi = (l, v) => `<div class="kpi">${esc(l)}<b>${v}</b></div>`;
+  const tbl = (head, rows, empty) => rows.length
+    ? `<table><thead><tr>${head.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table>`
+    : `<p class="muted">${esc(empty)}</p>`;
+  const img = key => charts[key] ? `<img src="${charts[key].toBase64Image()}" alt="">` : '';
+
+  // per-unit summary
+  const units = {};
+  const u = name => (units[name || '—'] = units[name || '—'] || { n: 0, sum: 0, pass: 0, found: 0, open: 0 });
+  s.insp.forEach(i => { const x = u(i.unit); x.n++; x.sum += Number(i.score); if(scoreStatus(i.score) === 'Pass') x.pass++; });
+  s.defects.forEach(d => u(d.unit).found++);
+  s.openDefects.forEach(d => u(d.unit).open++);
+  const unitRows = Object.entries(units).sort((a,b) => a[0].localeCompare(b[0])).map(([name, x]) => [
+    esc(name), x.n, x.n ? (x.sum / x.n).toFixed(1) : '—', x.n ? pct(x.pass / x.n) : '—', x.found, x.open]);
+
+  const total = s.paretoCats.reduce((a,c) => a + c[1], 0);
+  const catRows = s.paretoCats.slice(0, 8).map(([c, n]) => [esc(c), n, pct(n / total)]);
+  const watch = s.openDefects.filter(d => d.priority === 'High' || isPastTarget(d))
+    .sort((a,b) => defectAge(b) - defectAge(a)).slice(0, 25)
+    .map(d => [fmtDate(d.date), esc(d.unit || '—'), esc(d.category), esc(d.priority), defectAge(d) + 'd' + (isPastTarget(d) ? ' ⚠' : ''), esc(d.assignee || '—'), esc(d.notes || '')]);
+  const today = todayStr();
+  const overdue = s.tasks.filter(t => t.status !== 'Done' && t.due && t.due < today).sort((a,b) => a.due.localeCompare(b.due))
+    .map(t => [esc(t.name), esc(t.unit || '—'), fmtDate(t.due), daysBetween(t.due, today) + 'd', esc(t.assignee || '—')]);
+
+  $('print-report').innerHTML = `
+    <h1>${esc(CFG.orgName)} — Quality report</h1>
+    <div class="meta">${esc(rangeLabel().replace(/^./, c => c.toUpperCase()))} · generated ${fmtDate(today)} · PulseBoard</div>
+    <div class="kpis">
+      ${kpi('Inspections', s.inspCount)}${kpi('Pass rate', pct(s.passRate))}
+      ${kpi('Average score', s.avgScore === null ? '—' : s.avgScore.toFixed(1))}${kpi('Sigma level', s.sigma === null ? '—' : s.sigma.toFixed(2) + 'σ' + (s.inspCount < SIGMA_MIN_N ? '*' : ''))}
+      ${kpi('Defects found', s.defects.length)}${kpi('Open defects (now)', s.openDefects.length)}
+      ${kpi('Past target (now)', s.lateOpen)}${kpi('Avg days to resolve', s.mttr === null ? '—' : s.mttr.toFixed(1))}
+      ${kpi('Overdue tasks (now)', s.taskOverdue)}${kpi('Tasks done on time', pct(s.taskOnTimeRate))}
+    </div>
+    ${s.inspCount && s.inspCount < SIGMA_MIN_N ? `<p class="muted" style="margin-top:4px">* Sigma based on only ${s.inspCount} inspections — rough estimate.</p>` : ''}
+    <div class="charts" style="margin-top:10px">${img('ov-trend')}${img('ov-pareto')}</div>
+    <h2>By ${esc(CFG.unitSingular.toLowerCase())}</h2>
+    ${tbl([CFG.unitSingular, 'Inspections', 'Avg score', 'Pass rate', 'Defects found', 'Open now'], unitRows, 'No records in this range.')}
+    <h2>Top defect categories</h2>
+    ${tbl(['Category', 'Defects', 'Share'], catRows, 'No defects in this range.')}
+    <h2>Open defects to watch — high priority or past target</h2>
+    ${tbl(['Found', CFG.unitSingular, 'Category', 'Priority', 'Age', 'Assigned', 'Description'], watch, 'None — nice.')}
+    <h2>Overdue tasks</h2>
+    ${tbl(['Task', CFG.unitSingular, 'Was due', 'Late by', 'Assigned'], overdue, 'None — everything is on schedule.')}`;
+}
+function printReport(){
+  navigate('overview'); // make sure the charts the report embeds are rendered
+  // finish any running animation so the snapshot isn't a half-drawn chart
+  ['ov-trend', 'ov-pareto'].forEach(k => { if(charts[k]){ charts[k].stop(); charts[k].update('none'); } });
+  buildReport();
+  window.print();
 }
 
 /* ================================================================
@@ -1281,11 +1478,11 @@ function saveInspection(){
 /* table + tiles react to filters; the by-unit chart only depends on the underlying
    data, so it renders separately and isn't rebuilt on every search keystroke */
 function renderInspList(){
-  fillFilterSelect($('insp-f-unit'), CFG.units, 'All ' + CFG.unitPlural);
+  fillFilterSelect($('insp-f-unit'), filterValues('units', getInspections(), 'unit'), 'All ' + CFG.unitPlural);
 
   const fUnit = $('insp-f-unit').value;
   const q = $('insp-f-search').value.trim().toLowerCase();
-  let rows = getInspections().slice().sort((a,b) => (b.date || '').localeCompare(a.date || '') || (b.created || 0) - (a.created || 0));
+  let rows = getInspections().filter(r => inRange(r.date)).sort((a,b) => (b.date || '').localeCompare(a.date || '') || (b.created || 0) - (a.created || 0));
   if(fUnit) rows = rows.filter(r => r.unit === fUnit);
   if(q) rows = rows.filter(r => [r.notes, r.area, r.inspector, r.unit].join(' ').toLowerCase().includes(q));
 
@@ -1293,12 +1490,13 @@ function renderInspList(){
   const avg = rows.length ? rows.reduce((a,r) => a + Number(r.score), 0) / rows.length : null;
   const pass = rows.length ? rows.filter(r => scoreStatus(r.score) === 'Pass').length / rows.length : null;
   $('insp-stats').innerHTML =
-    tile('Inspections' + (fUnit ? ' · ' + fUnit : ''), rows.length, q ? 'matching search' : 'all time') +
+    tile('Inspections' + (fUnit ? ' · ' + fUnit : ''), rows.length, q ? 'matching search' : rangeLabel()) +
     tile('Average score', avg === null ? '—' : avg.toFixed(1), `pass at ≥ ${CFG.passThreshold}`) +
     tile('Pass rate', pass === null ? '—' : (pass * 100).toFixed(1) + '%', '') +
     tile('This month', rows.filter(r => monthKey(r.date) === monthKey(todayStr())).length, 'inspections logged');
 
-  $('insp-tbody').innerHTML = rows.slice(0, 200).map(r => {
+  const cap = capRows('insp', rows, 8);
+  $('insp-tbody').innerHTML = (cap.shown.map(r => {
     const st = scoreStatus(r.score);
     return `<tr>
       <td class="num" style="white-space:nowrap">${fmtDate(r.date)}</td>
@@ -1311,12 +1509,12 @@ function renderInspList(){
         <button class="icon-btn" data-act="edit" data-id="${esc(r.id)}" title="Edit">✎</button>
         <button class="icon-btn" data-act="del" data-id="${esc(r.id)}" title="Delete">✕</button>
       </div></td></tr>`;
-  }).join('') || `<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:26px">No inspections${fUnit || q ? ' match the filters' : ' yet — click “＋ Log inspection” to add the first'}</td></tr>`;
+  }).join('') + cap.more) || `<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:26px">No inspections${fUnit || q || VIEW.range !== 'all' ? ' match the filters' : ' yet — click “＋ Log inspection” to add the first'}</td></tr>`;
 }
 function renderInspChart(){
   // avg score by unit (unfiltered — comparison is the point)
   const um = {};
-  getInspections().forEach(i => { const u = i.unit || '—'; (um[u] = um[u] || {sum:0,n:0}); um[u].sum += Number(i.score); um[u].n++; });
+  getInspections().filter(r => inRange(r.date)).forEach(i => { const u = i.unit || '—'; (um[u] = um[u] || {sum:0,n:0}); um[u].sum += Number(i.score); um[u].n++; });
   const byUnit = Object.entries(um).map(([u,x]) => [u, +(x.sum / x.n).toFixed(1)]).sort((a,b) => b[1] - a[1]);
   const inspUnitLabels = byUnit.map(x => x[0]);
   setChartEmpty('insp-unit', !byUnit.length);
@@ -1395,22 +1593,27 @@ function setDefectStatus(id, status){
   renderers.defects();
 }
 renderers.defects = function(){
-  fillFilterSelect($('def-f-unit'), CFG.units, 'All ' + CFG.unitPlural);
-  fillFilterSelect($('def-f-category'), CFG.categories, 'All categories');
+  const allDefs = getDefects();
+  fillFilterSelect($('def-f-unit'), filterValues('units', allDefs, 'unit'), 'All ' + CFG.unitPlural);
+  fillFilterSelect($('def-f-category'), filterValues('categories', allDefs, 'category'), 'All categories');
 
   const fU = $('def-f-unit').value, fS = $('def-f-status').value, fP = $('def-f-priority').value, fC = $('def-f-category').value;
-  let rows = getDefects().slice().sort((a,b) => (b.date || '').localeCompare(a.date || '') || (b.created || 0) - (a.created || 0));
+  const fQ = $('def-f-search').value.trim().toLowerCase();
+  let rows = allDefs.filter(r => inRange(r.date)).sort((a,b) => (b.date || '').localeCompare(a.date || '') || (b.created || 0) - (a.created || 0));
+  if(fQ) rows = rows.filter(r => [r.notes, r.category, r.assignee, r.unit].join(' ').toLowerCase().includes(fQ));
   if(fU) rows = rows.filter(r => r.unit === fU);
-  if(fS) rows = rows.filter(r => r.status === fS);
+  if(fS === '__late') rows = rows.filter(isPastTarget);
+  else if(fS) rows = rows.filter(r => r.status === fS);
   if(fP) rows = rows.filter(r => r.priority === fP);
   if(fC) rows = rows.filter(r => r.category === fC);
 
   const open = rows.filter(r => r.status !== 'Resolved').length;
   const high = rows.filter(r => r.priority === 'High' && r.status !== 'Resolved').length;
+  const late = rows.filter(isPastTarget).length;
   const resolved = rows.filter(r => r.status === 'Resolved');
   $('def-stats').innerHTML =
-    tile('Matching defects', rows.length, 'with current filters') +
-    tile('Open', open, high ? `${high} high priority` : '', high ? 'down-bad' : '') +
+    tile('Matching defects', rows.length, VIEW.range === 'all' ? 'with current filters' : 'found in ' + rangeLabel()) +
+    tile('Open', open, [high ? `${high} high priority` : '', late ? `${late} past target` : ''].filter(Boolean).join(' · '), (high || late) ? 'down-bad' : '') +
     tile('Resolved', resolved.length, '') +
     tile('This month', rows.filter(r => monthKey(r.date) === monthKey(todayStr())).length, 'reported');
 
@@ -1443,21 +1646,23 @@ renderers.defects = function(){
     });
   }
 
-  $('def-tbody').innerHTML = rows.slice(0, 200).map(r => `<tr>
+  const cap = capRows('def', rows, 9);
+  $('def-tbody').innerHTML = (cap.shown.map(r => `<tr>
     <td class="num" style="white-space:nowrap">${fmtDate(r.date)}</td>
     <td>${esc(r.unit)}</td><td>${esc(r.category)}</td>
     <td><span class="badge b-${esc(r.priority)}">${esc(r.priority)}</span></td>
     <td><select class="mini" data-act="status" data-id="${esc(r.id)}">
       ${['Open','In Progress','Resolved'].map(st => `<option ${st === r.status ? 'selected' : ''}>${st}</option>`).join('')}
     </select></td>
+    <td class="num" style="white-space:nowrap${isPastTarget(r) ? ';color:#f08c8c;font-weight:600' : ''}" title="Target: ${defectTarget(r)} days for ${esc(r.priority)}">${isPastTarget(r) ? '⚠ ' : ''}${defectAge(r)}d</td>
     <td>${esc(r.assignee) || '—'}</td>
     <td style="max-width:280px">${esc(r.notes) || '—'}</td>
     <td><div class="row-act">
       ${photoBadge(r)}
       <button class="icon-btn" data-act="edit" data-id="${esc(r.id)}" title="Edit">✎</button>
       <button class="icon-btn" data-act="del" data-id="${esc(r.id)}" title="Delete">✕</button>
-    </div></td></tr>`).join('')
-    || `<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:26px">No defects match — that's either great news or missing filters 🎉</td></tr>`;
+    </div></td></tr>`).join('') + cap.more)
+    || `<tr><td colspan="9" style="text-align:center;color:var(--muted);padding:26px">No defects match — that's either great news or missing filters 🎉</td></tr>`;
 };
 
 /* ================================================================
@@ -1485,9 +1690,12 @@ function saveTask(){
     unit: $('task-unit').value.trim(),
     due: $('task-due').value || todayStr(),
     freq: $('task-freq').value,
-    status: taskEditId ? (getTasks().find(t => t.id === taskEditId) || {}).status || 'Scheduled' : 'Scheduled',
-    assignee: $('task-assignee').value.trim()
+    status: 'Scheduled',
+    assignee: $('task-assignee').value.trim(),
+    history: []
   };
+  const prev = taskEditId ? getTasks().find(t => t.id === taskEditId) : null;
+  if(prev){ rec.status = prev.status || 'Scheduled'; rec.history = prev.history || []; } // editing keeps completion history
   rec.unit = learnValue('units', rec.unit);
   rec.assignee = learnValue('people', rec.assignee);
   const list = getTasks();
@@ -1517,8 +1725,15 @@ function setTaskStatus(id, status){
   const list = getTasks();
   const t = list.find(x => x.id === id);
   if(!t) return;
+  if(status === 'Done' && t.status !== 'Done'){
+    t.history = (t.history || []).concat({ done: todayStr(), due: t.due }).slice(-TASK_HISTORY_MAX);
+  }
   if(status === 'Done' && t.freq !== 'One-time'){
-    const next = bumpDue(t.due, t.freq);
+    // roll forward on the task's own cadence until the next due date is in the
+    // future — an overdue task marked done must not land on another past date
+    const today = todayStr();
+    let next = bumpDue(t.due, t.freq), guard = 0;
+    while(next && next <= today && guard++ < 2000) next = bumpDue(next, t.freq);
     if(next){ t.due = next; t.status = 'Scheduled'; toast(`✓ Done — next due ${fmtDate(next)}`); }
   } else {
     t.status = status;
@@ -1533,16 +1748,18 @@ renderers.tasks = function(){
   $('task-stats').innerHTML =
     tile('Tasks', s.taskTotal, 'scheduled + done') +
     tile('Overdue', s.taskOverdue, s.taskOverdue ? 'needs attention' : 'all on track', s.taskOverdue ? 'down-bad' : 'up-good') +
-    tile('Done', s.taskDone, 'one-time tasks completed') +
-    `<div class="tile"><div class="lbl">On-time compliance</div><div class="val">${compliance === null ? '—' : (compliance * 100).toFixed(0) + '%'}</div><div class="meter"><div style="width:${compliance === null ? 0 : compliance * 100}%"></div></div></div>`;
+    tile('Completed on time', s.taskOnTimeRate === null ? '—' : (s.taskOnTimeRate * 100).toFixed(0) + '%',
+      s.taskCompletions ? `${s.taskOnTime} of ${s.taskCompletions} completions` : 'mark tasks done to start tracking') +
+    `<div class="tile"><div class="lbl">Not overdue right now</div><div class="val">${compliance === null ? '—' : (compliance * 100).toFixed(0) + '%'}</div><div class="meter"><div style="width:${compliance === null ? 0 : compliance * 100}%"></div></div></div>`;
 
   const rows = getTasks().slice().sort((a,b) => (a.due || '').localeCompare(b.due || ''));
   $('task-list').innerHTML = rows.map(t => {
     const overdue = t.status !== 'Done' && t.due && t.due < today;
+    const last = (t.history || []).length ? t.history[t.history.length - 1] : null;
     return `<div class="task-row ${overdue ? 'overdue' : ''}">
       <div class="t-main">
         <div class="t-name">${overdue ? '⚠ ' : ''}${esc(t.name)}</div>
-        <div class="t-meta">${esc(t.unit) || '—'} · ${esc(t.freq)} · due ${fmtDate(t.due)}${overdue ? ' · overdue' : ''}${t.assignee ? ' · ' + esc(t.assignee) : ''}</div>
+        <div class="t-meta">${esc(t.unit) || '—'} · ${esc(t.freq)} · due ${fmtDate(t.due)}${overdue ? ' · overdue' : ''}${t.assignee ? ' · ' + esc(t.assignee) : ''}${last ? ' · last done ' + fmtDate(last.done) + (last.due && last.done > last.due ? ' (late)' : '') : ''}</div>
       </div>
       <select class="mini" data-act="tstatus" data-id="${esc(t.id)}">
         ${['Scheduled','Done'].map(st => `<option ${st === t.status ? 'selected' : ''}>${st}</option>`).join('')}
@@ -1563,6 +1780,8 @@ renderers.analytics = function(){
 
   $('an-sigma').textContent = s.sigma === null ? '—' : s.sigma.toFixed(2) + 'σ';
   $('an-dpmo').textContent = s.dpmo === null ? 'Log inspections to compute DPMO' : 'DPMO ' + s.dpmo.toLocaleString() + ' — defects per million opportunities';
+  $('an-sample').textContent = (s.inspCount && s.inspCount < SIGMA_MIN_N)
+    ? `⚠ Based on only ${s.inspCount} inspection${s.inspCount > 1 ? 's' : ''}. Treat this as a rough estimate until you have at least ${SIGMA_MIN_N}.` : '';
   $('an-pass').textContent = s.passRate === null ? '—' : (s.passRate * 100).toFixed(1) + '%';
   $('an-mttr').textContent = s.mttr === null ? '—' : s.mttr.toFixed(1) + 'd';
 
@@ -1617,6 +1836,21 @@ renderers.analytics = function(){
 /* ================================================================
    DATA & BACKUP
    ================================================================ */
+const BACKUP_NAG_DAYS = 14;
+function backupAgeDays(){
+  const t = Number(load(LS.lastBackup, 0));
+  return t ? Math.floor((Date.now() - t) / 86400000) : null;
+}
+function backupMessage(){
+  const d = backupAgeDays();
+  return d === null ? 'You haven\'t downloaded a backup yet.' : d === 0 ? 'Last backup: today.' : `Last backup: ${d} day${d > 1 ? 's' : ''} ago.`;
+}
+function renderBackupNag(hasAny){
+  const d = backupAgeDays();
+  const show = hasAny && (d === null || d >= BACKUP_NAG_DAYS);
+  $('ov-backup').style.display = show ? 'flex' : 'none';
+  if(show) $('ov-backup-msg').textContent = backupMessage();
+}
 function download(filename, text, mime){
   const blob = new Blob([text], { type: mime || 'application/octet-stream' });
   const a = document.createElement('a');
@@ -1637,7 +1871,7 @@ renderers.data = function(){
     `<strong style="color:var(--text)">${s.defects.length}</strong> defects · ` +
     `<strong style="color:var(--text)">${s.taskTotal}</strong> tasks · ` +
     `${(bytes / 1024).toFixed(1)} KB in local storage. ` +
-    `<span style="color:var(--muted)">Clearing browser site data erases everything — download a backup if this matters.</span>`;
+    `<span style="color:var(--muted)">${esc(backupMessage())} Clearing browser site data erases everything — download a backup if this matters.</span>`;
   photoAll().then(ps => {
     const mb = ps.reduce((a,p) => a + (p.data ? p.data.length : 0), 0) / 1024 / 1024;
     $('data-photo-note').textContent = ps.length ? `Plus ${ps.length} photo${ps.length > 1 ? 's' : ''} (~${mb.toFixed(1)} MB). Photos are included in JSON backups.` : '';
@@ -1652,7 +1886,10 @@ async function exportJSON(){
     config: CFG, inspections, defects, tasks: getTasks(),
     photos: all.filter(p => used.has(p.id)).map(p => ({ id: p.id, data: p.data, created: p.created || 0 })) };
   download(`pulseboard-backup-${todayStr()}.json`, JSON.stringify(payload, null, 2), 'application/json');
+  save(LS.lastBackup, Date.now());
   toast('✓ Backup downloaded');
+  if(currentPage === 'overview') renderers.overview();
+  if(currentPage === 'data') renderers.data();
 }
 function importJSON(file){
   const reader = new FileReader();
@@ -1751,9 +1988,37 @@ const CHIP_SECTIONS = [
 function renderChips(){
   CHIP_SECTIONS.forEach(sec => {
     $(sec.chips).innerHTML = CFG[sec.key].map((v,i) =>
-      `<span class="chip">${esc(v)}<button data-chip-key="${sec.key}" data-chip-i="${i}" title="Remove">✕</button></span>`
+      `<span class="chip">${esc(v)}<button data-chip-ren="${sec.key}" data-chip-i="${i}" title="Rename or merge — updates every record">✎</button><button data-chip-key="${sec.key}" data-chip-i="${i}" title="Remove from suggestions (records keep it)">✕</button></span>`
     ).join('') || '<span style="color:var(--muted);font-size:12.5px">None yet — values you type into forms land here automatically.</span>';
   });
+}
+/* which record fields hold each Settings list's values */
+const LIST_FIELDS = {
+  units:      { insp: ['unit'], def: ['unit'], task: ['unit'] },
+  categories: { def: ['category'] },
+  areas:      { insp: ['area'] },
+  people:     { insp: ['inspector'], def: ['assignee'], task: ['assignee'] }
+};
+/* Rename a list value everywhere; renaming onto an existing value merges the two. */
+function renameValue(listKey, oldVal, newVal){
+  newVal = String(newVal || '').trim();
+  if(!newVal || newVal === oldVal) return 0;
+  const lo = oldVal.toLowerCase();
+  const existing = CFG[listKey].find(x => x.toLowerCase() === newVal.toLowerCase() && x.toLowerCase() !== lo);
+  const target = existing || newVal;
+  const f = LIST_FIELDS[listKey];
+  let n = 0;
+  const fix = (list, fields) => list.forEach(r => fields.forEach(k => { if(typeof r[k] === 'string' && r[k].toLowerCase() === lo){ r[k] = target; n++; } }));
+  const insp = getInspections(), defs = getDefects(), tasks = getTasks();
+  if(f.insp) fix(insp, f.insp);
+  if(f.def) fix(defs, f.def);
+  if(f.task) fix(tasks, f.task);
+  if(!(setInspections(insp) && setDefects(defs) && setTasks(tasks))) return -1;
+  const i = CFG[listKey].findIndex(x => x.toLowerCase() === lo);
+  if(existing){ if(i >= 0) CFG[listKey].splice(i, 1); }
+  else if(i >= 0) CFG[listKey][i] = target; else CFG[listKey].push(target);
+  saveConfig();
+  return n;
 }
 function renderKpiEditor(){
   $('kpi-editor').innerHTML = (CFG.kpis || []).map((k,i) => `
@@ -1778,6 +2043,9 @@ renderers.settings = function(){
   $('set-photo-max').value = CFG.photoMax;
   $('set-photo-dim').value = CFG.photoMaxDim;
   $('set-photo-q').value = CFG.photoQuality;
+  $('set-sla-high').value = CFG.slaHigh;
+  $('set-sla-med').value = CFG.slaMedium;
+  $('set-sla-low').value = CFG.slaLow;
   renderChips();
   renderKpiEditor();
 };
@@ -1791,6 +2059,9 @@ function saveSettings(){
   CFG.photoMax = sanNum($('set-photo-max').value, 1, 12, CFG.photoMax);
   CFG.photoMaxDim = sanNum($('set-photo-dim').value, 480, 4096, CFG.photoMaxDim);
   CFG.photoQuality = sanNum($('set-photo-q').value, 30, 95, CFG.photoQuality);
+  CFG.slaHigh = Math.round(sanNum($('set-sla-high').value, 1, 365, CFG.slaHigh));
+  CFG.slaMedium = Math.round(sanNum($('set-sla-med').value, 1, 365, CFG.slaMedium));
+  CFG.slaLow = Math.round(sanNum($('set-sla-low').value, 1, 365, CFG.slaLow));
   saveConfig();
   renderers.settings();
   toast('✓ Settings saved');
@@ -1851,13 +2122,28 @@ function init(){
     const t = e.target.closest('.tile.clickable[data-drill]');
     if(t) runDrill(t.dataset.drill);
   });
+  // keyboard: Enter/Space on a focusable clickable acts like a click; Escape closes the lightbox
+  document.addEventListener('keydown', e => {
+    if(e.key === 'Escape' && $('lightbox').classList.contains('open')){ $('lightbox').classList.remove('open'); return; }
+    if(e.key !== 'Enter' && e.key !== ' ') return;
+    const el = e.target.closest && e.target.closest('.tile.clickable[data-drill], .act-row.clickable[data-id]');
+    if(el && el === e.target){ e.preventDefault(); el.click(); }
+  });
   // recent-activity rows open their own record
   $('ov-activity').addEventListener('click', e => {
     const row = e.target.closest('.act-row[data-id]');
     if(row) openRecord(row.dataset.kind, row.dataset.id);
   });
 
+  // ---- date range
+  $('range').addEventListener('change', () => {
+    VIEW.range = RANGE_LABELS[$('range').value] ? $('range').value : 'all';
+    save(LS.view, VIEW);
+    renderers[currentPage]();
+  });
+
   // ---- overview
+  $('btn-print').addEventListener('click', printReport);
   $('btn-ov-sample').addEventListener('click', () => { genSample(); renderers.overview(); });
 
   // ---- inspections
@@ -1869,6 +2155,7 @@ function init(){
   $('insp-f-search').addEventListener('input', renderInspList);
   $('insp-tbody').addEventListener('click', e => {
     const b = e.target.closest('[data-act]'); if(!b) return;
+    if(b.dataset.act === 'showall'){ showAll.insp = true; renderInspList(); return; }
     const id = b.dataset.id;
     if(b.dataset.act === 'del'){
       if(confirm('Delete this inspection?')){
@@ -1891,8 +2178,10 @@ function init(){
   $('btn-def-cancel').addEventListener('click', () => { defEditId = null; discardFreshPhotos('def'); $('def-form-card').classList.remove('open'); });
   $('btn-def-save').addEventListener('click', saveDefect);
   ['def-f-unit','def-f-status','def-f-priority','def-f-category'].forEach(id => $(id).addEventListener('change', () => renderers.defects()));
+  $('def-f-search').addEventListener('input', () => renderers.defects());
   $('def-tbody').addEventListener('click', e => {
     const b = e.target.closest('[data-act]'); if(!b || b.dataset.act === 'status') return;
+    if(b.dataset.act === 'showall'){ showAll.def = true; renderers.defects(); return; }
     const id = b.dataset.id;
     if(b.dataset.act === 'del'){
       if(confirm('Delete this defect?')){
@@ -1939,6 +2228,8 @@ function init(){
   ['insp','def'].forEach(k => {
     $('btn-' + k + '-photo').addEventListener('click', () => $(k + '-photo-input').click());
     $(k + '-photo-input').addEventListener('change', e => { addPhotos(k, e.target.files); e.target.value = ''; });
+    $('btn-' + k + '-camera').addEventListener('click', () => $(k + '-camera-input').click());
+    $(k + '-camera-input').addEventListener('change', e => { addPhotos(k, e.target.files); e.target.value = ''; });
     $(k + '-photo-strip').addEventListener('click', e => {
       const rm = e.target.closest('[data-rm]');
       if(rm){
@@ -1957,6 +2248,7 @@ function init(){
   $('lightbox').addEventListener('click', e => { if(e.target === $('lightbox')) $('lightbox').classList.remove('open'); });
 
   // ---- data
+  $('btn-ov-backup').addEventListener('click', () => { exportJSON().catch(e => toast('⚠ Export failed: ' + e.message)); });
   $('btn-exp-json').addEventListener('click', () => { exportJSON().catch(e => toast('⚠ Export failed: ' + e.message)); });
   $('btn-exp-insp-csv').addEventListener('click', () => {
     const rows = [['Date', CFG.unitSingular, 'Area','Inspector','Score','Result','Notes']]
@@ -1964,13 +2256,14 @@ function init(){
     download(`inspections-${todayStr()}.csv`, csv(rows), 'text/csv'); toast('✓ CSV downloaded');
   });
   $('btn-exp-def-csv').addEventListener('click', () => {
-    const rows = [['Date', CFG.unitSingular, 'Category','Priority','Status','Assignee','Resolved','Notes']]
-      .concat(getDefects().map(r => [r.date, r.unit, r.category, r.priority, r.status, r.assignee, r.resolved || '', r.notes]));
+    const rows = [['Date', CFG.unitSingular, 'Category','Priority','Status','Assignee','Resolved','Days open','Past target','Notes']]
+      .concat(getDefects().map(r => [r.date, r.unit, r.category, r.priority, r.status, r.assignee, r.resolved || '', defectAge(r), isPastTarget(r) ? 'Yes' : '', r.notes]));
     download(`defects-${todayStr()}.csv`, csv(rows), 'text/csv'); toast('✓ CSV downloaded');
   });
   $('btn-exp-task-csv').addEventListener('click', () => {
-    const rows = [['Task', CFG.unitSingular, 'Due','Frequency','Status','Assignee']]
-      .concat(getTasks().map(r => [r.name, r.unit, r.due, r.freq, r.status, r.assignee]));
+    const rows = [['Task', CFG.unitSingular, 'Due','Frequency','Status','Assignee','Times completed','Completed on time','Last done']]
+      .concat(getTasks().map(r => { const h = r.history || [];
+        return [r.name, r.unit, r.due, r.freq, r.status, r.assignee, h.length, h.filter(x => !x.due || x.done <= x.due).length, h.length ? h[h.length - 1].done : '']; }));
     download(`tasks-${todayStr()}.csv`, csv(rows), 'text/csv'); toast('✓ CSV downloaded');
   });
   $('btn-imp-json').addEventListener('click', () => {
@@ -2015,6 +2308,18 @@ function init(){
       saveConfig(); renderChips();
       return;
     }
+    const ren = e.target.closest('[data-chip-ren]');
+    if(ren){
+      const key = ren.dataset.chipRen, oldVal = CFG[key][Number(ren.dataset.chipI)];
+      if(oldVal === undefined) return;
+      const nv = prompt(`Rename "${oldVal}" to:\n(Use an existing name to merge the two.)`, oldVal);
+      if(nv === null) return;
+      const merging = CFG[key].some(x => x.toLowerCase() === nv.trim().toLowerCase() && x.toLowerCase() !== oldVal.toLowerCase());
+      if(merging && !confirm(`"${nv.trim()}" already exists. Merge "${oldVal}" into it? Every record using "${oldVal}" will be changed.`)) return;
+      const n = renameValue(key, oldVal, nv);
+      if(n >= 0){ renderChips(); toast(`✓ ${merging ? 'Merged' : 'Renamed'} — ${n} record field${n === 1 ? '' : 's'} updated`); }
+      return;
+    }
     const kdel = e.target.closest('[data-kpi-del]');
     if(kdel){
       collectKpisFromEditor();
@@ -2045,10 +2350,24 @@ function init(){
   $('wiz-sample').addEventListener('click', () => wizFinish(true));
   $('wiz-empty').addEventListener('click', () => wizFinish(false));
 
+  // ---- offline / installable (hosted copy only)
+  // (the manifest link is added here, not in <head>, because file:// blocks it with a console error)
+  if(/^https?:$/.test(location.protocol)){
+    const ml = document.createElement('link'); ml.rel = 'manifest'; ml.href = 'manifest.webmanifest';
+    document.head.appendChild(ml);
+  }
+  if('serviceWorker' in navigator && /^https?:$/.test(location.protocol)){
+    window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+  }
+
   // ---- boot
+  // ask the browser not to evict our data under storage pressure (silently ignored if unsupported)
+  try{ if(navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); }catch(e){}
+  $('app-version').textContent = APP_VERSION;
   applyLabels();
   refreshDatalists();
   inspScoreRead();
+  $('range').value = VIEW.range;
   if(!CFG.setupDone){
     $('wizard').classList.add('open');
   }
